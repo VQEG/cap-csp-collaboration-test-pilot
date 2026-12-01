@@ -39,9 +39,9 @@ class BufferAwarePriorityControllerSettings:
 
     control_interval_s: float = 1.0
     """Time between two evaluations, on the simulation clock"""
-    low_buffer_threshold_s: float = 1.5
+    low_buffer_threshold_s: float = 5.0
     """Below this playable buffer, a UE with open requests needs data"""
-    high_buffer_threshold_s: float = 3.0
+    high_buffer_threshold_s: float = 7.5
     """At or above this playable buffer, a UE that is not stalled is stationary"""
     needs_data_priority_factor: float = 4.0
     """Priority multiplier on the baseline while a UE needs data"""

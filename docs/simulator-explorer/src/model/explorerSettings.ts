@@ -30,8 +30,8 @@ export interface BufferAwarePrioritySettings {
 /** The defaults of `BufferAwarePriorityControllerSettings`. */
 export const DEFAULT_BUFFER_AWARE_PRIORITY_SETTINGS: BufferAwarePrioritySettings = {
   control_interval_s: 1,
-  low_buffer_threshold_s: 1.5,
-  high_buffer_threshold_s: 3,
+  low_buffer_threshold_s: 5,
+  high_buffer_threshold_s: 7.5,
   needs_data_priority_factor: 4,
   stationary_priority_factor: 0.75,
   min_hold_s: 2,

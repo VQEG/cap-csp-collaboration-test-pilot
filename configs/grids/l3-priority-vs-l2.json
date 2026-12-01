@@ -79,8 +79,8 @@
     "csp_controller": "buffer_aware_priority",
     "csp_controller_settings": {
       "control_interval_s": 1.0,
-      "low_buffer_threshold_s": 1.5,
-      "high_buffer_threshold_s": 3.0,
+      "low_buffer_threshold_s": 5.0,
+      "high_buffer_threshold_s": 7.5,
       "needs_data_priority_factor": 4.0,
       "stationary_priority_factor": 0.75,
       "min_hold_s": 2.0

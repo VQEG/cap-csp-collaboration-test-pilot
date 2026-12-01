@@ -30,7 +30,7 @@ SETTINGS = BufferAwarePriorityControllerSettings()
 def report(
     time_s: float = 0.0,
     *,
-    buffer_s: float = 3.0,
+    buffer_s: float = 6.0,
     stalled: bool = False,
     open_requests: int | None = 1,
 ) -> CapReport:
@@ -58,16 +58,16 @@ class RecordingControlAdapter(NoOpControlAdapter):
 @pytest.mark.parametrize(
     ("cap_report", "current", "expected"),
     [
-        (report(stalled=True, buffer_s=5.0), UeDemandState.STATIONARY, UeDemandState.NEEDS_DATA),
+        (report(stalled=True, buffer_s=8.0), UeDemandState.STATIONARY, UeDemandState.NEEDS_DATA),
         (report(buffer_s=1.0), UeDemandState.NEUTRAL, UeDemandState.NEEDS_DATA),
         (report(buffer_s=1.0, open_requests=0), UeDemandState.NEUTRAL, UeDemandState.NEUTRAL),
         (report(buffer_s=1.0, open_requests=None), UeDemandState.NEUTRAL, UeDemandState.NEEDS_DATA),
-        (report(buffer_s=4.0), UeDemandState.NEEDS_DATA, UeDemandState.STATIONARY),
+        (report(buffer_s=8.0), UeDemandState.NEEDS_DATA, UeDemandState.STATIONARY),
         # Between the thresholds a UE keeps its state
-        (report(buffer_s=2.0), UeDemandState.NEEDS_DATA, UeDemandState.NEEDS_DATA),
-        (report(buffer_s=2.0), UeDemandState.STATIONARY, UeDemandState.STATIONARY),
+        (report(buffer_s=6.0), UeDemandState.NEEDS_DATA, UeDemandState.NEEDS_DATA),
+        (report(buffer_s=6.0), UeDemandState.STATIONARY, UeDemandState.STATIONARY),
         # ... unless it no longer waits for data
-        (report(buffer_s=2.0, open_requests=0), UeDemandState.NEEDS_DATA, UeDemandState.NEUTRAL),
+        (report(buffer_s=6.0, open_requests=0), UeDemandState.NEEDS_DATA, UeDemandState.NEUTRAL),
     ],
 )
 def test_classify_ue_demand(cap_report: CapReport, current: UeDemandState, expected: UeDemandState) -> None:
@@ -99,14 +99,14 @@ def test_controller_applies_priority_on_change_only_and_holds(tmp_path: Path) ->
 
     assert evaluate(0.0, report(0.0, buffer_s=0.5)) == [("low_buffer_with_open_requests", 8.0)]
     # Between two evaluations (every 1 s) nothing happens
-    assert evaluate(0.5, report(0.5, buffer_s=5.0)) == []
+    assert evaluate(0.5, report(0.5, buffer_s=8.0)) == []
     # Full buffer 1 s after the boost: held, since min_hold_s is 2 s
     assert evaluate(1.0) == []
     assert evaluate(2.0) == [("buffer_at_or_above_high_threshold", 1.5)]
     # Same state: nothing applied
     assert evaluate(3.0) == []
     assert evaluate(4.0, report(3.5, buffer_s=0.5)) == [("low_buffer_with_open_requests", 8.0)]
-    assert evaluate(5.0, report(4.5, buffer_s=6.0)) == []
+    assert evaluate(5.0, report(4.5, buffer_s=9.0)) == []
     assert evaluate(6.0) == [("buffer_at_or_above_high_threshold", 1.5)]
     # A stall 1 s after lowering is not held
     assert evaluate(7.0, report(6.5, buffer_s=0.0, stalled=True)) == [("stalled", 8.0)]
@@ -116,7 +116,7 @@ def test_controller_applies_priority_on_change_only_and_holds(tmp_path: Path) ->
     rows = [json.loads(line) for line in log_path.read_text().splitlines()]
     assert [row["record_type"] for row in rows] == ["control_applied"] * 5
     assert rows[1]["previous_demand_state"] == "needs_data"
-    assert rows[1]["cap_report"]["playable_buffer_s"] == 5.0
+    assert rows[1]["cap_report"]["playable_buffer_s"] == 8.0
 
 
 def test_controller_does_nothing_below_l3() -> None:

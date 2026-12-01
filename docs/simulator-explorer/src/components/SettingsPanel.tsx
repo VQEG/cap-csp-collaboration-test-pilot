@@ -165,7 +165,7 @@ export function SettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
             settings.implementationState !== "master"
               ? "The design view shows the specified controller"
               : settings.cspController === "buffer_aware_priority"
-                ? "Thresholds in s of playable buffer; factors multiply the baseline priority"
+                ? "Thresholds in s of playable buffer; the defaults are 1 and 1.5 segments of 5 s. Factors multiply the baseline priority"
                 : undefined
           }
         >

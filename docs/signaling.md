@@ -158,20 +158,23 @@ All thresholds and factors are in `csp_controller_settings`, so a grid can sweep
 | Key | Default | Meaning |
 |---|---|---|
 | `control_interval_s` | 1.0 | Time between two evaluations. Pablo considers 1 s realistic for a RAN control loop |
-| `low_buffer_threshold_s` | 1.5 | Below this playable buffer, a UE with open requests needs data |
-| `high_buffer_threshold_s` | 3.0 | At or above this playable buffer, a UE is stationary |
+| `low_buffer_threshold_s` | 5.0 | Below this playable buffer, a UE with open requests needs data. One 5 s segment |
+| `high_buffer_threshold_s` | 7.5 | At or above this playable buffer, a UE is stationary. One and a half 5 s segments |
 | `needs_data_priority_factor` | 4.0 | Multiplier while the UE needs data |
 | `stationary_priority_factor` | 0.75 | Multiplier while the UE is stationary |
 | `min_hold_s` | 2.0 | Minimum time in a state |
 
-The defaults were first tried on the synthetic catalogue (2 s segments). There, B1 picked higher representations under the boost and then stalled briefly when the priority dropped at a full buffer, because the controller switched every 2 s or so. With the 5 s per-title catalogues of all five encoders (grid `configs/grids/l3-priority-vs-l2.json`, M04, M05 and M09, 5 paired replications), the same defaults cause no such stalls:
+The thresholds count in segments of the 5 s per-title catalogues: a UE needs data below one segment of buffer and is stationary from one and a half. The first defaults, 1.5 s and 3 s, were meant for 2 s segments; with 5 s segments, a single segment arrival jumps past both. A high threshold of two segments (10 s) does not work either: B1 and B2 fill their buffer to two segments, the controller hardly ever sees that peak at a tick, and the stationary state never begins.
 
-- B1: the mean swipe-to-playback delay drops by 0.3–0.7 s depending on the encoder (0.75 s in M04), the played bitrate rises by 0.4–1.1 Mbit/s, and P.1203 O46 rises by 0.08–0.20. Data waste falls slightly.
-- B2: the effects are small (O46 within ±0.03), and data waste rises by 1–4 percentage points, since the boost also speeds up prefetching.
-- Background UEs reach 1–2 percentage points less of their target rate. Jain's index over all UEs drops by about 0.1 for B1 in M04 and M05. Since the background UEs lose so little, this drop mostly reflects the video UE's goodput moving further above theirs (from about 5 to about 12 Mbit/s), which a goodput index counts as unfair even when every UE gets what it asks for.
-- The controller changes priority about 11–14 times per 65 s run, roughly once per 5 s segment.
+With the 5 s per-title catalogues of all five encoders (grid `configs/grids/l3-priority-vs-l2.json`, M04, M05 and M09, 5 paired replications), L3 compares with L2 as follows:
 
-So the defaults stay. A sweep of the thresholds and factors is still open.
+- B1: the mean swipe-to-playback delay drops by 0.4–0.65 s depending on the encoder (0.83 s in M04), the played bitrate rises by 0.46–1.06 Mbit/s, and P.1203 O46 rises by 0.11–0.19. Data waste falls slightly.
+- B2: the effects are small (O46 within ±0.06), and data waste changes by −1 to +2 percentage points.
+- Neither behaviour stalls at either level.
+- Background UEs reach 0.5–1.8 percentage points less of their target rate. Jain's index over all UEs drops by about 0.11 for B1 in M04 and M05. Since the background UEs lose so little, this drop mostly reflects the video UE's goodput moving further above theirs (from about 5 to about 12 Mbit/s), which a goodput index counts as unfair even when every UE gets what it asks for.
+- The controller changes priority 13–14 times per 65 s run. The changes follow the swipes, not the segments: each new video starts with an empty buffer, which counts as a stall and raises the priority, and the priority drops again once the buffer reaches 7.5 s or the player has no open requests.
+
+The thresholds of 1.5 s and 3 s, and of 5 s and 10 s, gave almost the same results for B1 (O46 within 0.03). For B2, 1.5 s and 3 s raised data waste by up to 4 percentage points. A sweep of the factors is still open.
 
 ### Side Effects to Evaluate
 
