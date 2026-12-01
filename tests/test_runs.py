@@ -322,6 +322,8 @@ def test_l3_buffer_aware_priority_on_mock_logs_applied_changes(tmp_path: Path) -
     assert rows and all(row["applied"] and row["record_type"] == "control_applied" for row in rows)
     assert {row["demand_state"] for row in rows} <= {"needs_data", "stationary", "neutral"}
     assert "open_request_count" in rows[0]["cap_report"]
+    # The level comes from the run config, also for an SFV that records L0
+    assert {row["signaling_level"] for row in collect_kpis(output)} == {"L3"}
 
 
 @pytest.mark.skipif(
