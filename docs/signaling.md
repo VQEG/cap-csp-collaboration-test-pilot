@@ -164,7 +164,14 @@ All thresholds and factors are in `csp_controller_settings`, so a grid can sweep
 | `stationary_priority_factor` | 0.75 | Multiplier while the UE is stationary |
 | `min_hold_s` | 2.0 | Minimum time in a state |
 
-The thresholds suit 2 s segments and a buffer target of two segments, as in the synthetic catalogue. With longer segments, they need to be higher.
+The defaults were first tried on the synthetic catalogue (2 s segments). There, B1 picked higher representations under the boost and then stalled briefly when the priority dropped at a full buffer, because the controller switched every 2 s or so. With the 5 s per-title catalogues of all five encoders (grid `configs/grids/l3-priority-vs-l2.json`, M04, M05 and M09, 5 paired replications), the same defaults cause no such stalls:
+
+- B1: the mean swipe-to-playback delay drops by 0.3–0.7 s depending on the encoder (0.75 s in M04), the played bitrate rises by 0.4–1.1 Mbit/s, and P.1203 O46 rises by 0.08–0.20. Data waste falls slightly.
+- B2: the effects are small (O46 within ±0.03), and data waste rises by 1–4 percentage points, since the boost also speeds up prefetching.
+- Background UEs reach 1–2 percentage points less of their target rate. Jain's index over all UEs drops by about 0.1 for B1 in M04 and M05. Since the background UEs lose so little, this drop mostly reflects the video UE's goodput moving further above theirs (from about 5 to about 12 Mbit/s), which a goodput index counts as unfair even when every UE gets what it asks for.
+- The controller changes priority about 11–14 times per 65 s run, roughly once per 5 s segment.
+
+So the defaults stay. A sweep of the thresholds and factors is still open.
 
 ### Side Effects to Evaluate
 

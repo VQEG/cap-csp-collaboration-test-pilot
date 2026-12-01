@@ -2,7 +2,7 @@
   "grid_id": "l3-priority-vs-l2",
   "base": {
     "run_id": "l3-priority-vs-l2-base",
-    "content": "../content/sfv-portrait-hd-90s.json",
+    "content": "../content/aomctc-a2-2k-long/x264-segment-5s.json",
     "network_backend": "transport_fikore",
     "network": {
       "congestion_control": "cubic",
@@ -111,6 +111,13 @@
         }
       }
     }
+  },
+  "content_catalogues": {
+    "x264-seg5s": "../content/aomctc-a2-2k-long/x264-segment-5s.json",
+    "x265-seg5s": "../content/aomctc-a2-2k-long/x265-segment-5s.json",
+    "vp9-seg5s": "../content/aomctc-a2-2k-long/vp9-segment-5s.json",
+    "libaom-seg5s": "../content/aomctc-a2-2k-long/libaom-segment-5s.json",
+    "svtav1-seg5s": "../content/aomctc-a2-2k-long/svtav1-segment-5s.json"
   },
   "signaling_levels": [
     "L2",
