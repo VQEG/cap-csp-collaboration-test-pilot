@@ -4,7 +4,7 @@ import { IMPLEMENTATION_STATES } from "@/data/implementationStates";
 import { NETWORK_CONDITIONS } from "@/data/networkConditions";
 import { isParametricCondition } from "@/data/parametricCells";
 import { BEHAVIOR_MIXES } from "@/data/playerBehaviors";
-import { DEFAULT_EXPLORER_SETTINGS, NETWORK_BACKEND_KINDS, TCP_CONNECTION_MODES, type ExplorerSettings } from "@/model/explorerSettings";
+import { CSP_CONTROLLER_KINDS, DEFAULT_BUFFER_AWARE_PRIORITY_SETTINGS, DEFAULT_EXPLORER_SETTINGS, NETWORK_BACKEND_KINDS, TCP_CONNECTION_MODES, type ExplorerSettings } from "@/model/explorerSettings";
 
 /** An object or array setting from its JSON form; the default when it does not parse or has another shape. */
 function parseJsonSetting(raw: string, defaultValue: object): unknown {
@@ -58,6 +58,18 @@ function readSettingsFromHash(): ExplorerSettings {
   if (!NETWORK_BACKEND_KINDS.includes(settings.networkBackend)) settings.networkBackend = DEFAULT_EXPLORER_SETTINGS.networkBackend;
   if (!TCP_CONNECTION_MODES.includes(settings.tcpConnectionMode)) settings.tcpConnectionMode = DEFAULT_EXPLORER_SETTINGS.tcpConnectionMode;
   if (!IMPLEMENTATION_STATES[settings.implementationState]) settings.implementationState = DEFAULT_EXPLORER_SETTINGS.implementationState;
+  // Links from before the buffer-aware controller have a dummyCspControllerEnabled checkbox instead
+  const legacyDummyController = hashParameters.get("dummyCspControllerEnabled");
+  if (hashParameters.get("cspController") === null && legacyDummyController !== null) {
+    settings.cspController = legacyDummyController === "true" ? "dummy" : "none";
+  }
+  if (!CSP_CONTROLLER_KINDS.includes(settings.cspController)) settings.cspController = DEFAULT_EXPLORER_SETTINGS.cspController;
+  settings.cspControllerSettings = Object.fromEntries(
+    Object.entries(DEFAULT_BUFFER_AWARE_PRIORITY_SETTINGS).map(([key, defaultValue]) => {
+      const value = Number((settings.cspControllerSettings as unknown as Record<string, unknown>)[key]);
+      return [key, Number.isFinite(value) ? value : defaultValue];
+    }),
+  ) as unknown as ExplorerSettings["cspControllerSettings"];
   if (settings.gridSweepMode !== "conditions" && settings.gridSweepMode !== "load_sweep") {
     settings.gridSweepMode = "conditions";
   }

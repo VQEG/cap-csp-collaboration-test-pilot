@@ -47,6 +47,9 @@ const CAP_REPORT_FIELD_LIST: GlossaryField[] = [
   { name: "playable_buffer_s", type: "float", description: "Seconds of the current video that can play without new data." },
   { name: "current_video_id", type: "str", description: "Video the user is watching." },
   { name: "swipe_rate_per_s", type: "float", description: "Recent swipe rate of the user." },
+  { name: "open_request_count", type: "int | None", description: "Requests the player is still waiting for. None from an older player." },
+  { name: "outstanding_request_bytes", type: "int | None", description: "Bytes still missing of those requests." },
+  { name: "prefetched_next_videos_s", type: "float | None", description: "Seconds of the next videos that are already buffered (prefetched)." },
 ];
 
 export const GLOSSARY = {
@@ -147,12 +150,20 @@ export const GLOSSARY = {
     summary:
       "Placeholder L3 controller, enabled with `csp_controller: \"dummy\"`. Each step it reads the latest `CapReport` of every UE; on a stall it proposes the baseline priority × 2 (baseline from `csp_baseline_control_by_ue`, default 1.0). Changed proposals go to `csp-control.jsonl` with `applied: false`. It never calls `set_ue_control`.",
   },
+  BufferAwarePriorityController: {
+    name: "BufferAwarePriorityController",
+    kind: "component",
+    repository: "harness",
+    definedIn: "capcsp/collaboration/buffer_aware_priority_controller.py",
+    summary:
+      "L3 controller, enabled with `csp_controller: \"buffer_aware_priority\"`. Every `control_interval_s` (1 s) it puts each video UE in a demand state from its latest `CapReport`. Needs data (stalled, or buffer below `low_buffer_threshold_s` with open requests): baseline priority × `needs_data_priority_factor` (4). Stationary (buffer at or above `high_buffer_threshold_s`): × `stationary_priority_factor` (0.75). Otherwise the UE keeps its state. A state is held for `min_hold_s` (2 s), except that a stall raises the priority at once. Changes go through `FikoreControlAdapter` and to `csp-control.jsonl`. Priority only, no rate caps. Settings in `csp_controller_settings`.",
+  },
   CSPController: {
     name: "CSP controller",
     kind: "component",
     repository: "harness",
     summary:
-      "Network-side controller for L3. Reads CAP reports and sets per-UE scheduler priority or rate caps through `set_ue_control`. Its algorithm (inputs, mapping, interval, damping, persistence) is not specified yet.",
+      "Network-side controller for L3. Reads CAP reports and sets per-UE scheduler priority or rate caps through `set_ue_control`. The first one is the buffer-aware priority controller (docs/signaling.md), which only sets priority.",
   },
   FikoreControlAdapter: {
     name: "FikoreControlAdapter",
@@ -160,7 +171,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/collaboration/adapters/fikore_control.py",
     summary:
-      "Maps a `CspControlIntent` (priority, max_downlink_mbps) to `UeControl` (priority, rmax_mbps) and calls `set_ue_control` on the backend. Used on `transport_fikore` and `constant_rate`; `mock` gets `NoOpControlAdapter`. Ready for a real controller; the dummy controller does not call it.",
+      "Maps a `CspControlIntent` (priority, max_downlink_mbps) to `UeControl` (priority, rmax_mbps) and calls `set_ue_control` on the backend. Used on `transport_fikore` and `constant_rate`; `mock` gets `NoOpControlAdapter`. The baseline priority is `csp_baseline_control_by_ue`, else the UE's priority in the FikoRE scenario, else 1.0. The buffer-aware controller calls it; the dummy controller does not.",
   },
   CapacityOracle: {
     name: "Capacity oracle",
@@ -442,7 +453,8 @@ export const GLOSSARY = {
   csp_controller: {
     name: "csp_controller",
     kind: "config key",
-    summary: "`\"dummy\"` enables `DummyCSPController` at L3 and above. `null` runs without controller.",
+    summary:
+      "Controller at L3 and above: `\"buffer_aware_priority\"` (`BufferAwarePriorityController`, settings in `csp_controller_settings`) or `\"dummy\"` (`DummyCSPController`, logs only). `null` runs without controller.",
   },
   downlink_rate_mbps: {
     name: "downlink_rate_mbps",
@@ -506,7 +518,19 @@ export const GLOSSARY = {
   "csp-control.jsonl": {
     name: "csp-control.jsonl",
     kind: "output file",
-    summary: "Controller proposals: `baseline`, `proposed`, `applied` (always false for the dummy) and `reason` (dummy_stall_boost or dummy_no_change). Only at L3+ with the dummy controller.",
+    summary:
+      "Controller decisions at L3+: `baseline`, `proposed`, `applied` and `reason`. The buffer-aware controller adds `demand_state`, `previous_demand_state` and the `cap_report` it acted on; the dummy logs proposals with `applied: false`.",
+  },
+  "background-telemetry.jsonl": {
+    name: "background-telemetry.jsonl",
+    kind: "output file",
+    summary: "Goodput of each background UE per telemetry interval (delivered bytes, active seconds, target rate), from FikoRE's TCP sessions. Only on transport_fikore.",
+  },
+  "cell-kpis.csv": {
+    name: "cell-kpis.csv",
+    kind: "output file",
+    summary:
+      "One row per run for the whole cell: background UE goodput and target attainment, fairness among the video UEs (Hoßfeld, Jain), Jain's index over all UEs, and the L3 controller's changes and time per demand state.",
   },
 } satisfies Record<string, GlossaryEntry>;
 

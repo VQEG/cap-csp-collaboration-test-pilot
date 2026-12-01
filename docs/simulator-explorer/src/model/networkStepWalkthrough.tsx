@@ -222,10 +222,16 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
               Reads CAP reports and calls <T id="set_ue_control" asCode>set_ue_control</T> with <T id="UeControl" asCode />, applied at a stated TTI and acknowledged.
             </>
           )
-        ) : (
+        ) : settings.cspController === "dummy" ? (
           <>
             <T id="DummyCSPController" asCode /> reads CAP reports with <T id="read_cap_report" asCode>read_cap_report</T> and logs changed proposals to{" "}
             <T id="csp-control.jsonl" asCode />. Nothing is applied.
+          </>
+        ) : (
+          <>
+            Every <C>control_interval_s</C>, <T id="BufferAwarePriorityController" asCode /> reads each UE's CAP report with{" "}
+            <T id="read_cap_report" asCode>read_cap_report</T>. When a UE's demand state changes (needs data, stationary or neutral) and the minimum hold has
+            passed, it calls <T id="set_ue_control" asCode>set_ue_control</T> with the new priority and logs the decision to <T id="csp-control.jsonl" asCode />.
           </>
         ),
       highlightedEdges: ["controllerReadsCapReport", "controllerSetsUeControl", "controllerLogsProposal"],

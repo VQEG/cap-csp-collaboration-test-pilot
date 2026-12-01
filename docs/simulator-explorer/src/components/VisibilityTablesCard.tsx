@@ -82,7 +82,7 @@ export function VisibilityTablesCard({ settings, topology }: { settings: Explore
                 <TableCell className="whitespace-normal">
                   {capReportsReadable ? (
                     <>
-                      <C>is_stalled, playable_buffer_s, current_video_id, swipe_rate_per_s</C> <StateBadge tone="cap">readable</StateBadge>
+                      <C>is_stalled, playable_buffer_s, open_request_count, outstanding_request_bytes, prefetched_next_videos_s, current_video_id, swipe_rate_per_s</C> <StateBadge tone="cap">readable</StateBadge>
                     </>
                   ) : (
                     <StateBadge tone="muted">written for audit, not readable</StateBadge>

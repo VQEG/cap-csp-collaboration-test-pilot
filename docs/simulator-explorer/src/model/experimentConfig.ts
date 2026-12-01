@@ -263,7 +263,10 @@ function experimentConfig(settings: ExplorerSettings, shape: ExperimentShape, id
   if (Math.max(...levels) >= 1 && planRate !== null) {
     config.plan_downlink_mbps_by_ue = Object.fromEntries(shape.ueIdsWithPlanRate.map((ueId) => [String(ueId), planRate]));
   }
-  if (Math.max(...levels) >= 3) config.csp_controller = settings.dummyCspControllerEnabled ? "dummy" : null;
+  if (Math.max(...levels) >= 3) {
+    config.csp_controller = settings.cspController === "none" ? null : settings.cspController;
+    if (settings.cspController === "buffer_aware_priority") config.csp_controller_settings = { ...settings.cspControllerSettings };
+  }
   config.duration_s = runDurationSeconds(settings, shape.conditionId);
   config.timingDefaults = {
     playbackTiming: { mode: "causal-simple", slotPreparationS: 0.01, appendDurationS: 0.005, startupDelayS: 0.005, observationIntervalS: 0.05 },

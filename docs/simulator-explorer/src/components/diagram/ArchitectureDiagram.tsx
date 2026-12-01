@@ -254,19 +254,40 @@ export function ArchitectureDiagram({ settings, topology, highlightedEdges, high
       <DiagramNode
         {...nodeProps("cspController")}
         repository="harness"
-        title={state === "master" ? <T id="DummyCSPController" /> : <T id="CSPController" />}
-        codePath={state === "master" ? "capcsp/collaboration/csp_controller.py" : undefined}
+        title={
+          state === "master" && settings.cspController === "dummy" ? (
+            <T id="DummyCSPController" />
+          ) : state === "master" ? (
+            <T id="BufferAwarePriorityController" />
+          ) : (
+            <T id="CSPController" />
+          )
+        }
+        codePath={
+          state !== "master"
+            ? undefined
+            : settings.cspController === "dummy"
+              ? "capcsp/collaboration/csp_controller.py"
+              : "capcsp/collaboration/buffer_aware_priority_controller.py"
+        }
       >
         <NodeDetailList
           items={
-            state === "master"
+            state === "master" && settings.cspController !== "dummy"
               ? [
+                  <>Enabled by <T id="csp_controller" asCode>csp_controller: "buffer_aware_priority"</T> at L3+</>,
+                  <>Every 1 s: needs data (stall, or low buffer with open requests) → priority × 4; full buffer → × 0.75</>,
+                  <>Hysteresis between the buffer thresholds, 2 s minimum hold</>,
+                  <>Applies via <T id="FikoreControlAdapter" asCode />, logs to <T id="csp-control.jsonl" asCode /></>,
+                ]
+              : state === "master"
+                ? [
                   <>Enabled by <T id="csp_controller" asCode>csp_controller: "dummy"</T> at L3+</>,
                   <>Reads each UE's latest <T id="CapReport" asCode /> every step</>,
                   <>On a stall: proposes priority × 2 as a <T id="CspControlIntent" asCode /></>,
                   <>Logs to <T id="csp-control.jsonl" asCode />, <C>applied: false</C></>,
                 ]
-              : [
+                : [
                   <>Reads <T id="CapReport" asCode />, sets <T id="UeControl" asCode /> (priority, rate cap)</>,
                   <>Applied at a stated TTI and acknowledged</>,
                   <>Algorithm, inputs, interval and damping still open</>,

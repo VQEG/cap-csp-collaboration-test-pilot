@@ -13,7 +13,7 @@ export interface RunOutputFile {
 
 export function listRunOutputFiles(settings: ExplorerSettings, topology: ComponentTopology): RunOutputFile[] {
   const files: RunOutputFile[] = (
-    ["run-manifest.json", "sessions/", "network-steps.jsonl", "telemetry.jsonl", "kpis.csv", "report.md", "player.log"] as const
+    ["run-manifest.json", "sessions/", "network-steps.jsonl", "telemetry.jsonl", "kpis.csv", "cell-kpis.csv", "report.md", "player.log"] as const
   ).map((fileName) => ({ fileName, collaborationLog: false }));
   if (usesFikoreBackend(settings)) {
     files.push({ fileName: "fikore-effective.ini", collaborationLog: false });
@@ -21,6 +21,7 @@ export function listRunOutputFiles(settings: ExplorerSettings, topology: Compone
     if (isParametricCondition(settings.conditionId) && condition.timelineFile) {
       files.push({ fileName: "fikore-timeline.ndjson", collaborationLog: false });
     }
+    files.push({ fileName: "background-telemetry.jsonl", collaborationLog: false });
     files.push({ fileName: "fikore.log", collaborationLog: false });
   }
   files.push({ fileName: "shared-state.jsonl", collaborationLog: true });

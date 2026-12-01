@@ -61,14 +61,16 @@ export function computeComponentTopology(settings: ExplorerSettings): ComponentT
   const constantRate = usesConstantRateBackend(settings);
   const backendEmitsTelemetry = backendHasCspTelemetrySource(settings); // mock and constant_rate have no CSP telemetry source
   const planRateConfigured = hasPlanRate(settings);
-  const dummyControllerRuns = state === "master" && level >= 3 && settings.dummyCspControllerEnabled;
+  const controllerRuns = state === "master" && level >= 3 && settings.cspController !== "none";
+  // The buffer-aware controller applies priorities through FikoreControlAdapter; mock gets NoOpControlAdapter
+  const priorityControllerApplies = controllerRuns && settings.cspController === "buffer_aware_priority" && backendAcceptsUeControl(settings);
 
   // Telemetry is written at every level (audit) and the plan rate at run start
   // from L1; the level filters reads only (docs/signaling.md).
   const writeCspFields = backendEmitsTelemetry || (level >= 1 && planRateConfigured);
   // CAP reports are collected at every level (audit); the controller reads them from L3.
   const capReportsCollected = true;
-  const controllerReads = level >= 3 && (state === "design" || dummyControllerRuns);
+  const controllerReads = level >= 3 && (state === "design" || controllerRuns);
 
   const activeEdges: Record<DiagramEdgeId, boolean> = {
     advance: true,
@@ -84,8 +86,8 @@ export function computeComponentTopology(settings: ExplorerSettings): ComponentT
     readCspFields: hasSharedStateTable && level >= 1,
     writeCapReport: capReportsCollected,
     controllerReadsCapReport: controllerReads,
-    controllerSetsUeControl: state === "design" && level >= 3 && backendAcceptsUeControl(settings),
-    controllerLogsProposal: dummyControllerRuns,
+    controllerSetsUeControl: (state === "design" && level >= 3 && backendAcceptsUeControl(settings)) || priorityControllerApplies,
+    controllerLogsProposal: controllerRuns,
     capacityTrace: state === "design" && level === 4,
   };
 
