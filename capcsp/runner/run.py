@@ -6,6 +6,7 @@ Output directory layout:
 - sessions/ue-<id>.json: full player result per UE, including the scored session record
 - network-steps.jsonl: every NetworkStep with the player's response
 - telemetry.jsonl: CSP telemetry samples, every csp_telemetry_interval_s (1 s by default)
+- background-telemetry.jsonl: goodput of the background UEs at the same interval (transport_fikore with background UEs)
 - shared-state.jsonl: append-only audit log for the VQEG shared state table
 - csp-control.jsonl: CSPController proposals at signaling L3+ (when configured)
 - player.log: stderr of the player process
@@ -261,6 +262,10 @@ def run_experiment(
             manifest["byte_accounting"] = accounting()
         write_jsonl(output_dir / "network-steps.jsonl", transcript)
         write_jsonl(output_dir / "telemetry.jsonl", telemetry)
+        background_telemetry = getattr(backend, "background_telemetry", None)
+        if background_telemetry is not None:
+            write_jsonl(output_dir / "background-telemetry.jsonl", background_telemetry.rows)
+            manifest["background_telemetry_log"] = "background-telemetry.jsonl"
         write_json(output_dir / "run-manifest.json", manifest)
 
     manifest["sim_time_s"] = result["sim_time_s"]
