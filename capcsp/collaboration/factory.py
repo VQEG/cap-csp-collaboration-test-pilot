@@ -10,12 +10,20 @@ from typing import Any
 
 from capcsp.collaboration.adapters.fikore_control import FikoreControlAdapter, baseline_from_config
 from capcsp.collaboration.adapters.noop_control import NoOpControlAdapter
+from capcsp.collaboration.buffer_aware_priority_controller import (
+    BufferAwarePriorityController,
+    BufferAwarePriorityControllerSettings,
+)
 from capcsp.collaboration.cap_reporter import SfVCapReporter
 from capcsp.collaboration.csp_controller import CSPController, DummyCSPController
 from capcsp.collaboration.telemetry import CspTelemetryWriter, NoCspTelemetry
 from capcsp.network.api import NetworkBackend
 from capcsp.shared_state.signaling import parse_signaling_level
 from capcsp.shared_state.table import SharedStateTable
+
+
+# Values of the `csp_controller` configuration key
+CSP_CONTROLLERS = (None, "dummy", "buffer_aware_priority")
 
 
 @dataclass
@@ -29,6 +37,19 @@ class CollaborationContext:
     cap_reporter: SfVCapReporter
     control: FikoreControlAdapter | NoOpControlAdapter
     csp_controller: CSPController | None
+
+    def apply_configured_baseline(self, ue_ids: set[int]) -> list[int]:
+        """Apply ``csp_baseline_control_by_ue`` to the network before the first step.
+
+        Runs at every signaling level, so that L0 to L2 runs start from the same scheduler
+        state as L3 runs. Returns the UEs it applied a baseline to.
+        """
+        applied = []
+        for ue_id in sorted(ue_ids):
+            if self.control.has_configured_baseline(ue_id):
+                self.control.apply(ue_id, self.control.read_baseline(ue_id))
+                applied.append(ue_id)
+        return applied
 
 
 def build_collaboration_stack(
@@ -52,13 +73,23 @@ def build_collaboration_stack(
 
     csp_controller: CSPController | None = None
     controller_name = config.get("csp_controller")
-    if controller_name == "dummy" and parse_signaling_level(signaling_level) >= 3:
-        csp_controller = DummyCSPController(
-            signaling_level=signaling_level,
-            log_path=csp_control_log_path,
-        )
-    elif controller_name not in (None, "dummy"):
+    if controller_name not in CSP_CONTROLLERS:
         raise ValueError(f"Unsupported csp_controller {controller_name!r}")
+    controller_settings = config.get("csp_controller_settings")
+    if controller_name != "buffer_aware_priority" and controller_settings is not None:
+        raise ValueError('csp_controller_settings needs csp_controller "buffer_aware_priority"')
+    if parse_signaling_level(signaling_level) >= 3:
+        if controller_name == "dummy":
+            csp_controller = DummyCSPController(
+                signaling_level=signaling_level,
+                log_path=csp_control_log_path,
+            )
+        elif controller_name == "buffer_aware_priority":
+            csp_controller = BufferAwarePriorityController(
+                signaling_level=signaling_level,
+                settings=BufferAwarePriorityControllerSettings.from_dict(controller_settings),
+                log_path=csp_control_log_path,
+            )
 
     telemetry = CspTelemetryWriter(
         table,

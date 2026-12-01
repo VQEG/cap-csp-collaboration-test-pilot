@@ -8,7 +8,7 @@ Output directory layout:
 - telemetry.jsonl: CSP telemetry samples, every csp_telemetry_interval_s (1 s by default)
 - background-telemetry.jsonl: goodput of the background UEs at the same interval (transport_fikore with background UEs)
 - shared-state.jsonl: append-only audit log for the VQEG shared state table
-- csp-control.jsonl: CSPController proposals at signaling L3+ (when configured)
+- csp-control.jsonl: CSPController proposals or applied changes at signaling L3+ (when configured)
 - player.log: stderr of the player process
 """
 
@@ -25,7 +25,8 @@ from capcsp.network.constant_rate import ConstantRateBackend
 from capcsp.network.mock import MockNetworkBackend
 from capcsp.network.parametric_cell import ParametricCellConfig
 from capcsp.network.transport_fikore import TransportFikoreBackend, TransportFikoreConfig
-from capcsp.collaboration.factory import build_collaboration_stack
+from capcsp.collaboration.buffer_aware_priority_controller import BufferAwarePriorityControllerSettings
+from capcsp.collaboration.factory import CSP_CONTROLLERS, build_collaboration_stack
 from capcsp.player.bridge import NodePlayerBridge, run_sessions
 from capcsp.runner.kpis import collect_cell_fairness, collect_kpis
 from capcsp.scoring.session_scoring import ScoringSettings, score_run
@@ -70,8 +71,12 @@ def load_config(path: Path) -> dict[str, Any]:
     config.setdefault("clock_mode", "simulation")
     parse_signaling_level(config["signaling_level"])
     controller = config.get("csp_controller")
-    if controller is not None and controller != "dummy":
-        raise ValueError('csp_controller must be null or "dummy"')
+    if controller not in CSP_CONTROLLERS:
+        raise ValueError(f"csp_controller must be one of {CSP_CONTROLLERS}")
+    if controller == "buffer_aware_priority":
+        BufferAwarePriorityControllerSettings.from_dict(config.get("csp_controller_settings"))
+    elif config.get("csp_controller_settings") is not None:
+        raise ValueError('csp_controller_settings needs csp_controller "buffer_aware_priority"')
     if config.get("clock_mode") != "simulation":
         raise ValueError('Only clock_mode "simulation" is implemented')
     return config
@@ -198,7 +203,7 @@ def run_experiment(
     )
     csp_control_log_name: str | None = None
     csp_control_path: Path | None = None
-    if config.get("csp_controller") == "dummy" and parse_signaling_level(config["signaling_level"]) >= 3:
+    if config.get("csp_controller") is not None and parse_signaling_level(config["signaling_level"]) >= 3:
         csp_control_log_name = "csp-control.jsonl"
         csp_control_path = output_dir / csp_control_log_name
 
@@ -238,6 +243,13 @@ def run_experiment(
                 plan_downlink_mbps_by_ue=plan_downlink,
                 csp_control_log_path=csp_control_path,
             )
+            manifest["baseline_control_applied_to_ues"] = collaboration.apply_configured_baseline(ue_ids)
+            manifest["baseline_priority_by_ue"] = {
+                str(ue_id): collaboration.control.read_baseline(ue_id).priority for ue_id in sorted(ue_ids)
+            }
+            background_priorities = getattr(backend, "scenario_background_priority_by_group", None)
+            if background_priorities:
+                manifest["background_priority_by_group"] = background_priorities
             result = run_sessions(
                 backend,
                 bridge,

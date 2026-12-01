@@ -12,7 +12,7 @@ export interface ImplementationStatus {
   explanation: string;
 }
 
-const CONTROLLER_STILL_OPEN = "The controller itself (algorithm, inputs, interval, damping) is still to be specified. L3 is not part of milestone 1.";
+const CONTROLLER_STILL_OPEN = "The buffer-aware priority controller raises a video UE's priority while it needs data and lowers it slightly while its buffer is full, every second, with hysteresis and a 2 s minimum hold. It does not use rate caps yet.";
 
 export function describeImplementationStatus(settings: ExplorerSettings): ImplementationStatus {
   const level = signalingLevelNumber(settings.signalingLevel);
@@ -90,13 +90,13 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
         kind: "partial",
         title: "Player reports only",
         explanation:
-          "The player also reports to the network: stalls, buffer level, current video and swipe rate. To have a controller read these reports, set `csp_controller: \"dummy\"`.",
+          "The player also reports to the network: stalls, buffer level, open requests, prefetched seconds, current video and swipe rate. To have a controller read these reports, set `csp_controller` to `\"dummy\"` or `\"buffer_aware_priority\"`.",
       };
     return {
       kind: "partial",
       title: "Implemented as a dry run",
       explanation:
-        "The player also reports stalls, buffer level, current video and swipe rate. `DummyCSPController` reads these reports. When a player stalls, it proposes to double that UE's priority and logs the proposal to `csp-control.jsonl`. The proposal is not applied yet.",
+        "The player also reports stalls, buffer level, open requests, prefetched seconds, current video and swipe rate. `DummyCSPController` reads these reports. When a player stalls, it proposes to double that UE's priority and logs the proposal to `csp-control.jsonl` without applying it. With `csp_controller: \"buffer_aware_priority\"` instead, priority changes are applied on FikoRE.",
     };
   }
   return {

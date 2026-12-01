@@ -76,7 +76,7 @@ Owner: Werner
 - [x] Wire CAP reports and the shared state table into the runner ([Signaling](signaling.md)).
 - [x] Feed `L1` `plan_downlink_mbps` into the SFV `B1` and `B2` rules: they cap their eligible ABR bitrate at `plan_downlink_mbps * planSafetyFactor` ([Signaling](signaling.md#signaling-levels)).
 - [ ] Feed the `L2` live telemetry fields (`achieved_throughput_mbps`, `rtt_ms`, `loss_rate`, `congestion_rate`) into SFV policies so that `L2` changes player behaviour beyond `L1` ([Signaling](signaling.md)).
-- [ ] Call effective `set_ue_control()` from an active `L3` controller so that `L3` changes the network side ([Signaling](signaling.md)).
+- [x] Call effective `set_ue_control()` from an active `L3` controller so that `L3` changes the network side ([Signaling](signaling.md#l3-buffer-aware-priority-controller)).
 - [ ] Build the real-HTTP path: an origin server, with traffic through FikoRE in emulated mode ([Network Backend API](network-backend-api.md#real-http-validation-architecture)).
 - [ ] Decide whether to unify the naming in `sessions/ue-<id>.json`: the SFV result object uses camelCase (`sessionRecord`, `terminationReason`), while the record inside it uses snake_case (`session_id`, `representation_intervals`).
 
@@ -85,9 +85,14 @@ Owner: Werner
 Owners: Pablo and Werner
 
 - [x] Run a dummy controller in each step and log its decisions to `csp-control.jsonl` ([Collaboration](collaboration.md)).
-- [ ] Turn each `CapReport` into scheduler weights and `rmax_mbps` caps ([Signaling](signaling.md#l3-network-controller-interface)).
-- [ ] Choose how often the controller runs, how quickly it may change values, and how long changes remain active ([Signaling](signaling.md#l3-network-controller-interface)).
-- [ ] Enable effective `TransportBackend.set_ue_control()` from a real `CSPController` ([Network Backend API](network-backend-api.md#interface-definition), [Message Reference](fikore-cosim-messages.md#set)). Priority and rate cap are already mapped to FikoRE; conditions must use proportional-fair scheduling or priority is ignored.
+- [x] Add open requests, outstanding bytes and prefetched seconds of the next videos to the SFV CAP report ([Signaling](signaling.md#cap-telemetry-reports)). The SFV change is on a local branch and needs a PR in the SFV repository.
+- [x] Turn each `CapReport` into a scheduler priority with hysteresis and a minimum hold; no rate caps yet ([Signaling](signaling.md#l3-buffer-aware-priority-controller)).
+- [x] Run the controller every 1 s, with thresholds and factors in the run configuration ([Signaling](signaling.md#settings)).
+- [x] Apply priority changes through `TransportBackend.set_ue_control()` on FikoRE ([Message Reference](fikore-cosim-messages.md#set)).
+- [x] Measure background UE goodput and Jain's index over all UEs of the cell ([Results and Scoring](results-and-scoring.md#cell-kpis)).
+- [x] Use priority 1 for all UEs at baseline and derive the controller's baseline from the FikoRE scenario ([Signaling](signaling.md#baseline-priorities)).
+- [ ] Tune thresholds and factors on more conditions and content with 5 s segments; decide whether a priority budget is needed.
+- [ ] Use `prefetched_next_videos_s` in the controller, or drop it.
 
 ## L4 Lookahead Capacity Oracle
 

@@ -12,7 +12,7 @@ The harness writes all CSP fields and CAP reports to the shared table at every l
 - **L3**: as L2. In addition, a `CSPController` may read CAP reports and act on the CSP.
 - **L4**: the CAP receives a capacity oracle trace. The harness does not implement L4 yet.
 
-At `L1` and above, `B1` and `B2` use one CSP field: when `plan_downlink_mbps` is set and positive, they cap their ABR bitrate ceiling at `plan_downlink_mbps * planSafetyFactor`. `planSafetyFactor` defaults to the safety factor of the throughput estimator. The cap only lowers the throughput estimate (it sets the estimate only on a cold start when `usePlanOnColdStart` is true), and without a plan rate the policies behave as at `L0`. A `transport_fikore` run with `parametric_cell.study_dl_rmax_mbps` derives the plan rate from that static cap automatically, unless `plan_downlink_mbps_by_ue` sets it explicitly. The `L2` live telemetry fields (`achieved_throughput_mbps`, `rtt_ms`, `loss_rate`, `congestion_rate`) reach the player but are not consumed by the `B1` and `B2` rules yet, and no active `L3` controller acts on the CSP yet. Both are tracked in [Decision Status and Action Items](decision-status-and-todos.md).
+At `L1` and above, `B1` and `B2` use one CSP field: when `plan_downlink_mbps` is set and positive, they cap their ABR bitrate ceiling at `plan_downlink_mbps * planSafetyFactor`. `planSafetyFactor` defaults to the safety factor of the throughput estimator. The cap only lowers the throughput estimate (it sets the estimate only on a cold start when `usePlanOnColdStart` is true), and without a plan rate the policies behave as at `L0`. A `transport_fikore` run with `parametric_cell.study_dl_rmax_mbps` derives the plan rate from that static cap automatically, unless `plan_downlink_mbps_by_ue` sets it explicitly. The `L2` live telemetry fields (`achieved_throughput_mbps`, `rtt_ms`, `loss_rate`, `congestion_rate`) reach the player but are not consumed by the `B1` and `B2` rules yet; this is tracked in [Decision Status and Action Items](decision-status-and-todos.md). At `L3`, the buffer-aware priority controller changes the scheduler priority of the video UEs (see [below](#l3-buffer-aware-priority-controller)).
 
 Unavailable measurements default to `None`. Backends must not fabricate synthetic values for missing metrics.
 
@@ -55,9 +55,18 @@ class CapReport:
     playable_buffer_s: float
     current_video_id: str
     swipe_rate_per_s: float
+    open_request_count: int | None = None
+    outstanding_request_bytes: int | None = None
+    prefetched_next_videos_s: float | None = None
 ```
 
-The SFV engine emits a CAP report when a stall starts or ends, when the current video changes, or when `playable_buffer_s` has moved by at least 1.0 s since the last report. Each UE sends at most one report per second of session time. A change inside that second is reported, with the state current at that time, once the second has passed. The report at the end of the run is exempt from the limit.
+- `open_request_count`: requests that are created, queued or active, that is, still waiting for bytes. Requests being cancelled do not count.
+- `outstanding_request_bytes`: the bytes these requests still need.
+- `prefetched_next_videos_s`: seconds of video cached for the videos after the current one in the playlist. A segment cached in several representations counts once.
+
+The last three fields tell a controller whether a UE with a low buffer actually waits for data, or whether it has nothing left to fetch, for example at the end of a video. A CAP that does not send them leaves them `None`.
+
+The SFV engine emits a CAP report when a stall starts or ends, when the current video changes, when `playable_buffer_s` or `prefetched_next_videos_s` has moved by at least 1.0 s since the last report, or when the UE starts or stops waiting for data (`open_request_count` changes between zero and non-zero). Byte progress alone does not trigger a report. Each UE sends at most one report per second of session time. A change inside that second is reported, with the state current at that time, once the second has passed. The report at the end of the run is exempt from the limit.
 
 CAP reports are application telemetry. They are separate from the policy's `Action` returns.
 
@@ -99,18 +108,80 @@ All telemetry records use backend simulation or elapsed run time.
 
 ## L3 Network Controller Interface
 
-At L3, a `CSPController` reads CAP reports from the table and may adjust scheduling per UE through a `UeControl` (scheduler priority and rate cap). `FikoreControlAdapter` maps a `CspControlIntent` to `TransportBackend.set_ue_control`. The pilot has only `DummyCSPController`, which logs its proposals to `csp-control.jsonl` and never applies them.
+At L3, a `CSPController` reads CAP reports from the table and may adjust scheduling per UE through a `UeControl` (scheduler priority and rate cap). `FikoreControlAdapter` maps a `CspControlIntent` to `TransportBackend.set_ue_control`. Both parameters are written per UE at runtime through the [control protocol](fikore-cosim-messages.md#set), applied at a stated TTI and acknowledged with the exact instant of application. SINR offset, mobility, background traffic rate and the delay budget are in the same knob catalogue, so the controller's action space is not limited by the interface.
 
-The network-side mechanism is specified: both parameters are written per UE at runtime through the [control protocol](fikore-cosim-messages.md#set), applied at a stated TTI and acknowledged with the exact instant of application. SINR offset, mobility, background traffic rate and the delay budget are in the same knob catalogue, so the controller's action space is not limited by the interface.
+Two controllers exist, selected with `csp_controller`:
 
-The **collaboration algorithm** for L3 still requires:
+- `"dummy"`: `DummyCSPController` logs a proposal (priority × 2 on a stall) and never applies it.
+- `"buffer_aware_priority"`: `BufferAwarePriorityController` applies priority changes, as described below.
 
-- Input CAP telemetry fields evaluated by the controller
-- Mapping function from CAP inputs to scheduler weights and rate limits
-- Control loop evaluation interval and damping
-- Persistence duration of control policies
-- Compatibility guarantees between offline and emulated execution
+Below L3, neither controller is created, so an L2 run with the same configuration is the reference for an L3 run.
 
+## L3 Buffer-Aware Priority Controller
+
+The controller follows Pablo's proposal from October 2026: lower a video UE's priority slightly while it does not need data, and raise it strongly while it does. It changes the scheduler priority only and sets no rate caps.
+
+Priority only has an effect under a scheduler that uses it. The parametric cells (M01–M11) use proportional fair scheduling, where priority weights the share of resource block groups. `constant_rate` ignores priority, because its UEs do not share capacity, and `mock` has no control plane.
+
+### Baseline Priorities
+
+Every UE, video or background, has priority 1 at baseline. This is what the parametric cells set for the study UE and for the background UEs, and Pablo agreed that background UEs, which model generic traffic, stay at 1.
+
+The controller scales each video UE's baseline priority. The baseline is, in this order:
+
+1. `csp_baseline_control_by_ue` from the run configuration, applied to the network before the first step at every signaling level, so that L2 and L3 runs start from the same state
+2. the priority that the FikoRE scenario gives the study UE group, including `fikore_ue_overrides`
+3. 1
+
+The run manifest records the result in `baseline_priority_by_ue`, and for FikoRE runs the background groups' priorities in `background_priority_by_group`. Some example INIs in the FikoRE repository give the study UE priority 4 or 20; the pilot's configurations do not use them, and if one did, the controller would scale that value instead of assuming 1.
+
+### Demand States
+
+Every `control_interval_s` (1 s by default, aligned to whole intervals of simulation time), the controller reads the latest CAP report of each video UE and decides on one of three states:
+
+| State | Condition | Priority |
+|---|---|---|
+| `needs_data` | stalled, or `playable_buffer_s` below `low_buffer_threshold_s` while `open_request_count` > 0 | baseline × `needs_data_priority_factor` |
+| `stationary` | not stalled and `playable_buffer_s` at or above `high_buffer_threshold_s` | baseline × `stationary_priority_factor` |
+| `neutral` | the start state, and the state after `needs_data` once the UE has no open requests | baseline |
+
+Between the two thresholds, a UE keeps its state. This hysteresis keeps the controller from following every segment download. A report without `open_request_count` (an older CAP) counts as waiting for data.
+
+A UE stays in a new state for at least `min_hold_s`. The exception is a stall: it raises the priority at once, because a stall is what the controller is there to prevent.
+
+The controller acts on a low buffer, not only on stalls. A CAP report arrives at most once per second, so by the time the controller sees a stall, it has already started.
+
+### Settings
+
+All thresholds and factors are in `csp_controller_settings`, so a grid can sweep them:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `control_interval_s` | 1.0 | Time between two evaluations. Pablo considers 1 s realistic for a RAN control loop |
+| `low_buffer_threshold_s` | 1.5 | Below this playable buffer, a UE with open requests needs data |
+| `high_buffer_threshold_s` | 3.0 | At or above this playable buffer, a UE is stationary |
+| `needs_data_priority_factor` | 4.0 | Multiplier while the UE needs data |
+| `stationary_priority_factor` | 0.75 | Multiplier while the UE is stationary |
+| `min_hold_s` | 2.0 | Minimum time in a state |
+
+The thresholds suit 2 s segments and a buffer target of two segments, as in the synthetic catalogue. With longer segments, they need to be higher.
+
+### Side Effects to Evaluate
+
+- **Fairness**: priority is zero-sum under proportional fair scheduling. What the video UEs gain, the background UEs lose. The cell KPIs (`cell-kpis.csv`) report the background UEs' goodput and Jain's index over all UEs, so that L3 is not judged on the video UEs alone. If the cost is too high, a priority budget could keep the sum of the video UEs' priorities constant.
+- **Oscillation**: the player still receives the L2 fields at L3 and may change its ABR decisions in response to the throughput that the controller causes. Hysteresis and the minimum hold limit this.
+- **Data waste**: a boost during prefetching is wasted when the user swipes away before the prefetched video plays. Compare `data_wastage_ratio` between L2 and L3.
+- **Paired comparison**: L3 and L2 runs must use the same seeds, swipes and conditions, so that the controller is the only difference. The grid runner gives every signaling level the same seeds; see `configs/grids/l3-priority-vs-l2.json`.
+
+### Output
+
+Every applied change is a row in `csp-control.jsonl` with `record_type` `"control_applied"`, the `demand_state` and `previous_demand_state`, the `reason` (`stalled`, `low_buffer_with_open_requests`, `buffer_at_or_above_high_threshold` or `no_open_requests`) and the `cap_report` it is based on.
+
+### Not Yet Covered
+
+- `prefetched_next_videos_s` is reported but not yet used by the controller.
+- Rate caps, and other knobs such as the delay budget.
+- Background UEs that are SFV players themselves (Pablo's second scenario).
 
 ## L4 Capacity Oracle
 
