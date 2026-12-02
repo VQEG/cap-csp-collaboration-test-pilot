@@ -158,23 +158,33 @@ All thresholds and factors are in `csp_controller_settings`, so a grid can sweep
 | Key | Default | Meaning |
 |---|---|---|
 | `control_interval_s` | 1.0 | Time between two evaluations. Pablo considers 1 s realistic for a RAN control loop |
-| `low_buffer_threshold_s` | 5.0 | Below this playable buffer, a UE with open requests needs data. One 5 s segment |
-| `high_buffer_threshold_s` | 7.5 | At or above this playable buffer, a UE is stationary. One and a half 5 s segments |
-| `needs_data_priority_factor` | 4.0 | Multiplier while the UE needs data |
+| `low_buffer_threshold_s` | 5.0 | Below this playable buffer, a UE with open requests needs data |
+| `high_buffer_threshold_s` | 7.5 | At or above this playable buffer, a UE is stationary |
+| `needs_data_priority_factor` | 8.0 | Multiplier while the UE needs data |
 | `stationary_priority_factor` | 0.75 | Multiplier while the UE is stationary |
 | `min_hold_s` | 2.0 | Minimum time in a state |
 
-The thresholds count in segments of the 5 s per-title catalogues: a UE needs data below one segment of buffer and is stationary from one and a half. The first defaults, 1.5 s and 3 s, were meant for 2 s segments; with 5 s segments, a single segment arrival jumps past both. A high threshold of two segments (10 s) does not work either: B1 and B2 fill their buffer to two segments, the controller hardly ever sees that peak at a tick, and the stationary state never begins.
+The thresholds are seconds of playable buffer, because the network does not know the segment duration of a stream. They must lie inside the range of buffer levels that the players actually reach, and the defaults fit the content and players of the pilot grids. With 5 s segments and a buffer target of two segments, B1 and B2 hold between about 5 and 10 s of buffer while they play. A high threshold at the top of that range (10 s) is hardly ever seen at a tick, so the stationary state never begins. Thresholds far below it, such as the first defaults of 1.5 s and 3 s, are passed by a single segment arrival. Other content or players may need other values, which a grid can sweep.
 
-With the 5 s per-title catalogues of all five encoders (grid `configs/grids/l3-priority-vs-l2.json`, M04, M05 and M09, 5 paired replications), L3 compares with L2 as follows:
+With the 5 s per-title catalogues of all five encoders (grid `configs/grids/l3-priority-vs-l2.json`, M04, M05 and M09, 5 paired replications) and the default settings, L3 compares with L2 as follows:
 
-- B1: the mean swipe-to-playback delay drops by 0.4–0.65 s depending on the encoder (0.83 s in M04), the played bitrate rises by 0.46–1.06 Mbit/s, and P.1203 O46 rises by 0.11–0.19. Data waste falls slightly.
-- B2: the effects are small (O46 within ±0.06), and data waste changes by −1 to +2 percentage points.
+- B1: the mean swipe-to-playback delay drops by 0.6–1.0 s depending on the encoder (1.29 s in M04, 0.91 s in M05, 0.16 s in M09). The played bitrate rises by 0.5–1.4 Mbit/s, P.1203 O46 rises by 0.19–0.28 (0.38 in M04), and data waste falls by 5–13 percentage points.
+- B2: the effects are small. O46 rises by 0.01–0.06, the swipe delay, already below 0.2 s at L2, drops by up to 0.1 s, and data waste changes by −1 to +2.4 percentage points.
 - Neither behaviour stalls at either level.
-- Background UEs reach 0.5–1.8 percentage points less of their target rate. Jain's index over all UEs drops by about 0.11 for B1 in M04 and M05. Since the background UEs lose so little, this drop mostly reflects the video UE's goodput moving further above theirs (from about 5 to about 12 Mbit/s), which a goodput index counts as unfair even when every UE gets what it asks for.
-- The controller changes priority 13–14 times per 65 s run. The changes follow the swipes, not the segments: each new video starts with an empty buffer, which counts as a stall and raises the priority, and the priority drops again once the buffer reaches 7.5 s or the player has no open requests.
+- Background UEs reach 0.9–3.2 percentage points less of their target rate, most in M09 with B1. Jain's index over all UEs drops by about 0.2 for B1 and 0.08–0.12 for B2 in M04 and M05. Since the background UEs lose so little, this drop mostly reflects the video UE's goodput while downloading moving further above theirs (for B1 in M04 from about 5 to about 16 Mbit/s), which a goodput index counts as unfair even when every UE gets what it asks for.
+- The controller changes priority 13–15 times per 65 s run. The changes follow the swipes, not the segments: each new video starts with an empty buffer, which counts as a stall and raises the priority, and the priority drops again once the buffer reaches 7.5 s or the player has no open requests.
 
-The thresholds of 1.5 s and 3 s, and of 5 s and 10 s, gave almost the same results for B1 (O46 within 0.03). For B2, 1.5 s and 3 s raised data waste by up to 4 percentage points. A sweep of the factors is still open.
+The thresholds of 1.5 s and 3 s, and of 5 s and 10 s, gave almost the same results for B1 (O46 within 0.03, with a needs-data factor of 4). For B2, 1.5 s and 3 s raised data waste by up to 4 percentage points.
+
+### Factor Sweep
+
+The same grid ran at L3 with every combination of the needs-data factors 2, 4 and 8 and the stationary factors 0.5, 0.75 and 1, plus a needs-data factor of 16 with a stationary factor of 0.75. Each combination was compared with the same L2 runs.
+
+- The needs-data factor sets the size of the effect. For B1 in M04, the swipe delay drops by 0.25, 0.83, 1.29 and 1.49 s at factors 2, 4, 8 and 16, and O46 rises by 0.14, 0.24, 0.38 and 0.42. Background UEs lose 0.7, 1.6, 2.1 and 2.4 percentage points of their target rate.
+- Above 8, the gain is small in M04 and M05. In M09, the factor helps little at any value, and at 16 the swipe delay gain shrinks to 0.05 s while background UEs lose 5.4 percentage points.
+- The stationary factor has no measurable effect: results differ by less than the spread between replications, although the video UE spends 23–36 s of a 65 s run in the stationary state. A UE with a full buffer has hardly any data queued, and proportional fair scheduling gives a UE without queued data nothing, whatever its priority. The factor stays at 0.75 for setups where a stationary UE still downloads, such as several video UEs that prefetch.
+
+The default needs-data factor is 8: it gives most of the gain, and background UEs lose at most 3.2 percentage points of their target rate.
 
 ### Side Effects to Evaluate
 
@@ -192,6 +202,7 @@ Every applied change is a row in `csp-control.jsonl` with `record_type` `"contro
 - `prefetched_next_videos_s` is reported but not yet used by the controller.
 - Rate caps, and other knobs such as the delay budget.
 - Background UEs that are SFV players themselves (Pablo's second scenario).
+- Several video UEs per cell. If all of them need data at once, their raised priorities cancel out among them, and only the background UEs lose.
 
 ## L4 Capacity Oracle
 

@@ -358,7 +358,7 @@ def test_l3_buffer_aware_priority_on_fikore_with_background_ues(tmp_path: Path) 
     assert set(manifest["background_priority_by_group"].values()) == {1.0}
     control_rows = [json.loads(line) for line in (output / "csp-control.jsonl").read_text().splitlines()]
     assert control_rows[0]["demand_state"] == "needs_data"
-    assert control_rows[0]["proposed"]["priority"] == 4.0
+    assert control_rows[0]["proposed"]["priority"] == 8.0
     background_rows = [json.loads(line) for line in (output / "background-telemetry.jsonl").read_text().splitlines()]
     assert {row["time_s"] for row in background_rows} == {1.0, 2.0, 3.0, 4.0}
     cell = collect_cell_kpis(output)

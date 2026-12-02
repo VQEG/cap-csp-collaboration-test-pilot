@@ -92,7 +92,8 @@ Owners: Pablo and Werner
 - [x] Apply priority changes through `TransportBackend.set_ue_control()` on FikoRE ([Message Reference](fikore-cosim-messages.md#set)).
 - [x] Measure background UE goodput and Jain's index over all UEs of the cell ([Results and Scoring](results-and-scoring.md#cell-kpis)).
 - [x] Use priority 1 for all UEs at baseline and derive the controller's baseline from the FikoRE scenario ([Signaling](signaling.md#baseline-priorities)).
-- [ ] Tune thresholds and factors on more conditions and content with 5 s segments; decide whether a priority budget is needed.
+- [x] Sweep the priority factors on M04, M05 and M09 with the five 5 s catalogues; the needs-data factor is now 8 ([Signaling](signaling.md#factor-sweep)).
+- [ ] Test the controller with several video UEs per cell, where the stationary factor and a priority budget may matter.
 - [ ] Use `prefetched_next_videos_s` in the controller, or drop it.
 
 ## L4 Lookahead Capacity Oracle

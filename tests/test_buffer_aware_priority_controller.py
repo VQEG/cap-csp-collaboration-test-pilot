@@ -81,8 +81,8 @@ def test_settings_reject_unknown_keys_and_bad_thresholds() -> None:
         BufferAwarePriorityControllerSettings.from_dict({"low_buffer_threshold_s": 5, "high_buffer_threshold_s": 4})
     with pytest.raises(ValueError, match="finite number"):
         BufferAwarePriorityControllerSettings.from_dict({"min_hold_s": True})
-    settings = BufferAwarePriorityControllerSettings.from_dict({"needs_data_priority_factor": 8})
-    assert settings.needs_data_priority_factor == 8.0
+    settings = BufferAwarePriorityControllerSettings.from_dict({"needs_data_priority_factor": 16})
+    assert settings.needs_data_priority_factor == 16.0
 
 
 def test_controller_applies_priority_on_change_only_and_holds(tmp_path: Path) -> None:
@@ -97,7 +97,7 @@ def test_controller_applies_priority_on_change_only_and_holds(tmp_path: Path) ->
         decisions = controller.on_collaboration_tick(time_s=time_s, ue_ids={0}, table=table, control=control)
         return [(decision.reason, decision.proposed.priority) for decision in decisions]
 
-    assert evaluate(0.0, report(0.0, buffer_s=0.5)) == [("low_buffer_with_open_requests", 8.0)]
+    assert evaluate(0.0, report(0.0, buffer_s=0.5)) == [("low_buffer_with_open_requests", 16.0)]
     # Between two evaluations (every 1 s) nothing happens
     assert evaluate(0.5, report(0.5, buffer_s=8.0)) == []
     # Full buffer 1 s after the boost: held, since min_hold_s is 2 s
@@ -105,14 +105,14 @@ def test_controller_applies_priority_on_change_only_and_holds(tmp_path: Path) ->
     assert evaluate(2.0) == [("buffer_at_or_above_high_threshold", 1.5)]
     # Same state: nothing applied
     assert evaluate(3.0) == []
-    assert evaluate(4.0, report(3.5, buffer_s=0.5)) == [("low_buffer_with_open_requests", 8.0)]
+    assert evaluate(4.0, report(3.5, buffer_s=0.5)) == [("low_buffer_with_open_requests", 16.0)]
     assert evaluate(5.0, report(4.5, buffer_s=9.0)) == []
     assert evaluate(6.0) == [("buffer_at_or_above_high_threshold", 1.5)]
     # A stall 1 s after lowering is not held
-    assert evaluate(7.0, report(6.5, buffer_s=0.0, stalled=True)) == [("stalled", 8.0)]
+    assert evaluate(7.0, report(6.5, buffer_s=0.0, stalled=True)) == [("stalled", 16.0)]
     controller.close()
 
-    assert [intent.priority for _, intent in control.applied] == [8.0, 1.5, 8.0, 1.5, 8.0]
+    assert [intent.priority for _, intent in control.applied] == [16.0, 1.5, 16.0, 1.5, 16.0]
     rows = [json.loads(line) for line in log_path.read_text().splitlines()]
     assert [row["record_type"] for row in rows] == ["control_applied"] * 5
     assert rows[1]["previous_demand_state"] == "needs_data"

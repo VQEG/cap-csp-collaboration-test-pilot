@@ -156,7 +156,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/collaboration/buffer_aware_priority_controller.py",
     summary:
-      "L3 controller, enabled with `csp_controller: \"buffer_aware_priority\"`. Every `control_interval_s` (1 s) it puts each video UE in a demand state from its latest `CapReport`. Needs data (stalled, or buffer below `low_buffer_threshold_s` (5 s) with open requests): baseline priority × `needs_data_priority_factor` (4). Stationary (buffer at or above `high_buffer_threshold_s`, 7.5 s): × `stationary_priority_factor` (0.75). Otherwise the UE keeps its state. A state is held for `min_hold_s` (2 s), except that a stall raises the priority at once. Changes go through `FikoreControlAdapter` and to `csp-control.jsonl`. Priority only, no rate caps. Settings in `csp_controller_settings`.",
+      "L3 controller, enabled with `csp_controller: \"buffer_aware_priority\"`. Every `control_interval_s` (1 s) it puts each video UE in a demand state from its latest `CapReport`. Needs data (stalled, or buffer below `low_buffer_threshold_s` (5 s) with open requests): baseline priority × `needs_data_priority_factor` (8). Stationary (buffer at or above `high_buffer_threshold_s`, 7.5 s): × `stationary_priority_factor` (0.75). Otherwise the UE keeps its state. A state is held for `min_hold_s` (2 s), except that a stall raises the priority at once. Changes go through `FikoreControlAdapter` and to `csp-control.jsonl`. Priority only, no rate caps. Settings in `csp_controller_settings`.",
   },
   CSPController: {
     name: "CSP controller",

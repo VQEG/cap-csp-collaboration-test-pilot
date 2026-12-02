@@ -276,7 +276,7 @@ export function ArchitectureDiagram({ settings, topology, highlightedEdges, high
             state === "master" && settings.cspController !== "dummy"
               ? [
                   <>Enabled by <T id="csp_controller" asCode>csp_controller: "buffer_aware_priority"</T> at L3+</>,
-                  <>Every 1 s: needs data (stall, or low buffer with open requests) → priority × 4; full buffer → × 0.75</>,
+                  <>Every 1 s: needs data (stall, or low buffer with open requests) → priority × 8; full buffer → × 0.75</>,
                   <>Hysteresis between the buffer thresholds, 2 s minimum hold</>,
                   <>Applies via <T id="FikoreControlAdapter" asCode />, logs to <T id="csp-control.jsonl" asCode /></>,
                 ]

@@ -43,7 +43,7 @@ class BufferAwarePriorityControllerSettings:
     """Below this playable buffer, a UE with open requests needs data"""
     high_buffer_threshold_s: float = 7.5
     """At or above this playable buffer, a UE that is not stalled is stationary"""
-    needs_data_priority_factor: float = 4.0
+    needs_data_priority_factor: float = 8.0
     """Priority multiplier on the baseline while a UE needs data"""
     stationary_priority_factor: float = 0.75
     """Priority multiplier on the baseline while a UE is stationary"""
