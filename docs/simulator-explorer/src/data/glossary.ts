@@ -43,7 +43,8 @@ const CSP_FIELD_LIST: GlossaryField[] = [
 
 const CAP_REPORT_FIELD_LIST: GlossaryField[] = [
   { name: "time_s", type: "float", description: "Simulation time of the report." },
-  { name: "is_stalled", type: "bool", description: "The player is currently rebuffering." },
+  { name: "is_stalled", type: "bool", description: "Playback waits for data, also before the first frame of each video." },
+  { name: "is_starting_up", type: "bool | None", description: "The current video waits for its first frame. Tells a video start from a stall." },
   { name: "playable_buffer_s", type: "float", description: "Seconds of the current video that can play without new data." },
   { name: "current_video_id", type: "str", description: "Video the user is watching." },
   { name: "swipe_rate_per_s", type: "float", description: "Recent swipe rate of the user." },
@@ -156,7 +157,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/collaboration/buffer_aware_priority_controller.py",
     summary:
-      "L3 controller, enabled with `csp_controller: \"buffer_aware_priority\"`. Every `control_interval_s` (1 s) it puts each video UE in a demand state from its latest `CapReport`. Needs data (stalled, or buffer below `low_buffer_threshold_s` (5 s) with open requests): baseline priority × `needs_data_priority_factor` (8). Stationary (buffer at or above `high_buffer_threshold_s`, 7.5 s): × `stationary_priority_factor` (0.75). Otherwise the UE keeps its state. A state is held for `min_hold_s` (2 s), except that a stall raises the priority at once. Changes go through `FikoreControlAdapter` and to `csp-control.jsonl`. Priority only, no rate caps. Settings in `csp_controller_settings`.",
+      "L3 controller, enabled with `csp_controller: \"buffer_aware_priority\"`. Every `control_interval_s` (1 s) it puts each video UE in a demand state from its latest `CapReport`. Needs data (stalled or starting a video, or buffer below `low_buffer_threshold_s` (5 s) with open requests): baseline priority × `needs_data_priority_factor` (8). Stationary (buffer at or above `high_buffer_threshold_s`, 7.5 s): × `stationary_priority_factor` (0.75). Otherwise the UE keeps its state. A state is held for `min_hold_s` (2 s), except that a stall or a video start raises the priority at once. Changes go through `FikoreControlAdapter` and to `csp-control.jsonl`. Priority only, no rate caps. Settings in `csp_controller_settings`.",
   },
   CSPController: {
     name: "CSP controller",

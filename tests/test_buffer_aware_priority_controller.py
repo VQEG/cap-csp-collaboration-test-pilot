@@ -32,6 +32,7 @@ def report(
     *,
     buffer_s: float = 6.0,
     stalled: bool = False,
+    starting_up: bool | None = False,
     open_requests: int | None = 1,
 ) -> CapReport:
     return CapReport(
@@ -43,6 +44,7 @@ def report(
         open_request_count=open_requests,
         outstanding_request_bytes=None if open_requests is None else open_requests * 1000,
         prefetched_next_videos_s=0.0,
+        is_starting_up=starting_up,
     )
 
 
@@ -72,6 +74,15 @@ class RecordingControlAdapter(NoOpControlAdapter):
 )
 def test_classify_ue_demand(cap_report: CapReport, current: UeDemandState, expected: UeDemandState) -> None:
     assert classify_ue_demand(cap_report, current, SETTINGS)[0] is expected
+
+
+@pytest.mark.parametrize(
+    ("starting_up", "reason"),
+    [(True, "startup"), (False, "stalled"), (None, "stalled")],
+)
+def test_a_video_start_is_not_reported_as_a_stall(starting_up: bool | None, reason: str) -> None:
+    cap_report = report(stalled=True, starting_up=starting_up, buffer_s=0.0)
+    assert classify_ue_demand(cap_report, UeDemandState.NEUTRAL, SETTINGS) == (UeDemandState.NEEDS_DATA, reason)
 
 
 def test_settings_reject_unknown_keys_and_bad_thresholds() -> None:
@@ -110,11 +121,14 @@ def test_controller_applies_priority_on_change_only_and_holds(tmp_path: Path) ->
     assert evaluate(6.0) == [("buffer_at_or_above_high_threshold", 1.5)]
     # A stall 1 s after lowering is not held
     assert evaluate(7.0, report(6.5, buffer_s=0.0, stalled=True)) == [("stalled", 16.0)]
+    assert evaluate(9.0, report(8.5, buffer_s=9.0)) == [("buffer_at_or_above_high_threshold", 1.5)]
+    # Nor is the start of the next video
+    assert evaluate(10.0, report(9.5, buffer_s=0.0, stalled=True, starting_up=True)) == [("startup", 16.0)]
     controller.close()
 
-    assert [intent.priority for _, intent in control.applied] == [16.0, 1.5, 16.0, 1.5, 16.0]
+    assert [intent.priority for _, intent in control.applied] == [16.0, 1.5, 16.0, 1.5, 16.0, 1.5, 16.0]
     rows = [json.loads(line) for line in log_path.read_text().splitlines()]
-    assert [row["record_type"] for row in rows] == ["control_applied"] * 5
+    assert [row["record_type"] for row in rows] == ["control_applied"] * 7
     assert rows[1]["previous_demand_state"] == "needs_data"
     assert rows[1]["cap_report"]["playable_buffer_s"] == 8.0
 
@@ -171,7 +185,7 @@ def test_cap_reporter_reads_demand_fields_and_tolerates_old_reports() -> None:
                 "type": "cap_reports",
                 "reports": {
                     "0": {**base, "open_request_count": 2, "outstanding_request_bytes": 5000,
-                          "prefetched_next_videos_s": 4.0},
+                          "prefetched_next_videos_s": 4.0, "is_starting_up": True},
                     "1": base,
                 },
             }
@@ -181,6 +195,7 @@ def test_cap_reporter_reads_demand_fields_and_tolerates_old_reports() -> None:
     new, old = table.read_cap_report(0), table.read_cap_report(1)
     assert (new.open_request_count, new.outstanding_request_bytes, new.prefetched_next_videos_s) == (2, 5000, 4.0)
     assert (old.open_request_count, old.outstanding_request_bytes, old.prefetched_next_videos_s) == (None, None, None)
+    assert (new.is_starting_up, old.is_starting_up) == (True, None)
 
 
 def test_background_sampler_reports_goodput_per_interval() -> None:

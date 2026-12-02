@@ -322,6 +322,8 @@ def test_l3_buffer_aware_priority_on_mock_logs_applied_changes(tmp_path: Path) -
     assert rows and all(row["applied"] and row["record_type"] == "control_applied" for row in rows)
     assert {row["demand_state"] for row in rows} <= {"needs_data", "stationary", "neutral"}
     assert "open_request_count" in rows[0]["cap_report"]
+    # The first boost is the start of the first video, not a stall
+    assert (rows[0]["reason"], rows[0]["cap_report"]["is_starting_up"]) == ("startup", True)
     # The level comes from the run config, also for an SFV that records L0
     assert {row["signaling_level"] for row in collect_kpis(output)} == {"L3"}
 
@@ -359,6 +361,7 @@ def test_l3_buffer_aware_priority_on_fikore_with_background_ues(tmp_path: Path) 
     control_rows = [json.loads(line) for line in (output / "csp-control.jsonl").read_text().splitlines()]
     assert control_rows[0]["demand_state"] == "needs_data"
     assert control_rows[0]["proposed"]["priority"] == 8.0
+    assert control_rows[0]["reason"] == "startup"
     background_rows = [json.loads(line) for line in (output / "background-telemetry.jsonl").read_text().splitlines()]
     assert {row["time_s"] for row in background_rows} == {1.0, 2.0, 3.0, 4.0}
     cell = collect_cell_kpis(output)

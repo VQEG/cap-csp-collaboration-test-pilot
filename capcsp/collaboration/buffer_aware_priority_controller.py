@@ -4,11 +4,11 @@
 
 The design is in docs/signaling.md (L3 Buffer-Aware Priority Controller). In short: every
 ``control_interval_s`` the controller reads each UE's latest CAP report and puts the UE in one
-of three demand states. A UE that is stalled, or has a low buffer while it still waits for
-data, *needs data* and gets a higher priority. A UE with a full buffer is *stationary* and gets
-a slightly lower one. Otherwise the UE keeps its state (hysteresis between the two buffer
-thresholds). A new state is held for at least ``min_hold_s``, except that a stall always raises
-the priority at once.
+of three demand states. A UE that is stalled or starts a video, or has a low buffer while it
+still waits for data, *needs data* and gets a higher priority. A UE with a full buffer is
+*stationary* and gets a slightly lower one. Otherwise the UE keeps its state (hysteresis between
+the two buffer thresholds). A new state is held for at least ``min_hold_s``, except that a stall
+or a video start always raises the priority at once.
 """
 
 from __future__ import annotations
@@ -86,11 +86,13 @@ def classify_ue_demand(
 ) -> tuple[UeDemandState, str]:
     """Return the demand state that the report calls for, and the reason.
 
-    A report without ``open_request_count`` (older CAP) counts as waiting for data.
+    A report without ``open_request_count`` (older CAP) counts as waiting for data. The CAP
+    reports a video start as a stall; ``is_starting_up`` tells the two apart. A report without it
+    (older CAP) counts as a stall.
     """
     waiting_for_data = report.open_request_count is None or report.open_request_count > 0
     if report.is_stalled:
-        return UeDemandState.NEEDS_DATA, "stalled"
+        return UeDemandState.NEEDS_DATA, "startup" if report.is_starting_up else "stalled"
     if report.playable_buffer_s < settings.low_buffer_threshold_s and waiting_for_data:
         return UeDemandState.NEEDS_DATA, "low_buffer_with_open_requests"
     if report.playable_buffer_s >= settings.high_buffer_threshold_s:

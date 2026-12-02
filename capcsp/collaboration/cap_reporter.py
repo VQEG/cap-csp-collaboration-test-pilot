@@ -42,12 +42,17 @@ class SfVCapReporter:
                 open_request_count=_optional_int(payload.get("open_request_count")),
                 outstanding_request_bytes=_optional_int(payload.get("outstanding_request_bytes")),
                 prefetched_next_videos_s=_optional_float(payload.get("prefetched_next_videos_s")),
+                is_starting_up=_optional_bool(payload.get("is_starting_up")),
             )
             table.write_cap_report(ue_id, report)
 
 
 def _optional_int(value: Any) -> int | None:
     return None if value is None else int(value)
+
+
+def _optional_bool(value: Any) -> bool | None:
+    return None if value is None else bool(value)
 
 
 def _optional_float(value: Any) -> float | None:

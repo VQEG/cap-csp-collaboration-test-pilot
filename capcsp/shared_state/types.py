@@ -34,3 +34,5 @@ class CapReport:
     """Bytes the open requests still need"""
     prefetched_next_videos_s: float | None = None
     """Seconds of video cached for the videos after the current one"""
+    is_starting_up: bool | None = None
+    """The current video waits for its first frame (``is_stalled`` is then also true)"""

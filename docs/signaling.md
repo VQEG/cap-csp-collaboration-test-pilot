@@ -58,13 +58,16 @@ class CapReport:
     open_request_count: int | None = None
     outstanding_request_bytes: int | None = None
     prefetched_next_videos_s: float | None = None
+    is_starting_up: bool | None = None
 ```
 
+- `is_stalled`: playback waits for data. This is also true before the first frame of each video.
+- `is_starting_up`: the current video waits for its first frame. Together with `is_stalled`, it tells a video start after a swipe from a stall during playback.
 - `open_request_count`: requests that are created, queued or active, that is, still waiting for bytes. Requests being cancelled do not count.
 - `outstanding_request_bytes`: the bytes these requests still need.
 - `prefetched_next_videos_s`: seconds of video cached for the videos after the current one in the playlist. A segment cached in several representations counts once.
 
-The last three fields tell a controller whether a UE with a low buffer actually waits for data, or whether it has nothing left to fetch, for example at the end of a video. A CAP that does not send them leaves them `None`.
+The demand fields tell a controller whether a UE with a low buffer actually waits for data, or whether it has nothing left to fetch, for example at the end of a video. A CAP that does not send the last four fields leaves them `None`.
 
 The SFV engine emits a CAP report when a stall starts or ends, when the current video changes, when `playable_buffer_s` or `prefetched_next_videos_s` has moved by at least 1.0 s since the last report, or when the UE starts or stops waiting for data (`open_request_count` changes between zero and non-zero). Byte progress alone does not trigger a report. Each UE sends at most one report per second of session time. A change inside that second is reported, with the state current at that time, once the second has passed. The report at the end of the run is exempt from the limit.
 
@@ -141,13 +144,13 @@ Every `control_interval_s` (1 s by default, aligned to whole intervals of simula
 
 | State | Condition | Priority |
 |---|---|---|
-| `needs_data` | stalled, or `playable_buffer_s` below `low_buffer_threshold_s` while `open_request_count` > 0 | baseline × `needs_data_priority_factor` |
+| `needs_data` | stalled or starting a video, or `playable_buffer_s` below `low_buffer_threshold_s` while `open_request_count` > 0 | baseline × `needs_data_priority_factor` |
 | `stationary` | not stalled and `playable_buffer_s` at or above `high_buffer_threshold_s` | baseline × `stationary_priority_factor` |
 | `neutral` | the start state, and the state after `needs_data` once the UE has no open requests | baseline |
 
 Between the two thresholds, a UE keeps its state. This hysteresis keeps the controller from following every segment download. A report without `open_request_count` (an older CAP) counts as waiting for data.
 
-A UE stays in a new state for at least `min_hold_s`. The exception is a stall: it raises the priority at once, because a stall is what the controller is there to prevent.
+A UE stays in a new state for at least `min_hold_s`. The exceptions are a stall and a video start: they raise the priority at once, because waiting for a frame is what the controller is there to prevent.
 
 The controller acts on a low buffer, not only on stalls. A CAP report arrives at most once per second, so by the time the controller sees a stall, it has already started.
 
@@ -172,7 +175,7 @@ With the 5 s per-title catalogues of all five encoders (grid `configs/grids/l3-p
 - B2: the effects are small. O46 rises by 0.01–0.06, the swipe delay, already below 0.2 s at L2, drops by up to 0.1 s, and data waste changes by −1 to +2.4 percentage points.
 - Neither behaviour stalls at either level.
 - Background UEs reach 0.9–3.2 percentage points less of their target rate, most in M09 with B1. Jain's index over all UEs drops by about 0.2 for B1 and 0.08–0.12 for B2 in M04 and M05. Since the background UEs lose so little, this drop mostly reflects the video UE's goodput while downloading moving further above theirs (for B1 in M04 from about 5 to about 16 Mbit/s), which a goodput index counts as unfair even when every UE gets what it asks for.
-- The controller changes priority 13–15 times per 65 s run. The changes follow the swipes, not the segments: each new video starts with an empty buffer, which counts as a stall and raises the priority, and the priority drops again once the buffer reaches 7.5 s or the player has no open requests.
+- The controller changes priority 13–15 times per 65 s run. The changes follow the swipes, not the segments: each new video starts with an empty buffer, which raises the priority (reason `startup`), and the priority drops again once the buffer reaches 7.5 s or the player has no open requests.
 
 The thresholds of 1.5 s and 3 s, and of 5 s and 10 s, gave almost the same results for B1 (O46 within 0.03, with a needs-data factor of 4). For B2, 1.5 s and 3 s raised data waste by up to 4 percentage points.
 
@@ -195,7 +198,7 @@ The default needs-data factor is 8: it gives most of the gain, and background UE
 
 ### Output
 
-Every applied change is a row in `csp-control.jsonl` with `record_type` `"control_applied"`, the `demand_state` and `previous_demand_state`, the `reason` (`stalled`, `low_buffer_with_open_requests`, `buffer_at_or_above_high_threshold` or `no_open_requests`) and the `cap_report` it is based on.
+Every applied change is a row in `csp-control.jsonl` with `record_type` `"control_applied"`, the `demand_state` and `previous_demand_state`, the `reason` (`startup`, `stalled`, `low_buffer_with_open_requests`, `buffer_at_or_above_high_threshold` or `no_open_requests`) and the `cap_report` it is based on.
 
 ### Not Yet Covered
 
