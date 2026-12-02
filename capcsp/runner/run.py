@@ -40,6 +40,8 @@ BACKENDS = ("mock", "constant_rate", "transport_fikore")
 
 # Keys passed through to the player process
 PLAYER_KEYS = ("sessions", "duration_s", "timingDefaults", "run_id", "signaling_level", "condition", "swipe_profile")
+# Logs that a run appends to, or writes only with some settings
+RUN_LOGS_REMOVED_BEFORE_A_RUN = ("shared-state.jsonl", "csp-control.jsonl", "background-telemetry.jsonl")
 
 
 def load_config(path: Path) -> dict[str, Any]:
@@ -189,6 +191,9 @@ def run_experiment(
     config = load_config(config_path)
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "sessions").mkdir(exist_ok=True)
+    # A rerun into the same directory (grid --force) must not append to the logs of the last run
+    for name in RUN_LOGS_REMOVED_BEFORE_A_RUN:
+        (output_dir / name).unlink(missing_ok=True)
     player_config = {key: config[key] for key in PLAYER_KEYS if key in config}
     player_config["dataset"] = json.loads(Path(config["content_path"]).read_text(encoding="utf-8"))
     player_config["network_backend"] = config["network_backend"]

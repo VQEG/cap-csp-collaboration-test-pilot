@@ -326,6 +326,16 @@ def test_l3_buffer_aware_priority_on_mock_logs_applied_changes(tmp_path: Path) -
     assert {row["signaling_level"] for row in collect_kpis(output)} == {"L3"}
 
 
+def test_rerun_into_the_same_directory_replaces_the_logs(tmp_path: Path) -> None:
+    settings = {"signaling_level": "L3", "csp_controller": "buffer_aware_priority", "duration_s": 3.0}
+    output = run(tmp_path, "b1-b2-two-ue-mock", **settings)
+    logs = {name: (output / name).read_text() for name in ("csp-control.jsonl", "shared-state.jsonl")}
+    run(tmp_path, "b1-b2-two-ue-mock", **settings)
+    assert {name: (output / name).read_text() for name in logs} == logs
+    run(tmp_path, "b1-b2-two-ue-mock", **(settings | {"signaling_level": "L2"}))
+    assert not (output / "csp-control.jsonl").exists()
+
+
 @pytest.mark.skipif(
     not Path(TransportFikoreConfig().fikore_binary).exists(), reason="FikoRE binary is not built (Linux only)"
 )
