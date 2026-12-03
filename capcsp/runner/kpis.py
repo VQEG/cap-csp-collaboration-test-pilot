@@ -163,7 +163,8 @@ def collect_kpis(run_dir: Path) -> list[dict[str, Any]]:
             "run_id": manifest["run_id"],
             "network_backend": record["network_backend"],
             "condition": record.get("condition"),
-            "signaling_level": record.get("signaling_level"),
+            # The run config is authoritative; SFV before 4250661 always recorded L0
+            "signaling_level": manifest["config"].get("signaling_level", record.get("signaling_level")),
             "ue_id": ue_id,
             "player_behavior": record.get("player_behavior"),
             "termination_reason": result.get("terminationReason"),

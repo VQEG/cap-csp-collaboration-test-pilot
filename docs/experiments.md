@@ -191,7 +191,8 @@ The runner validates configurations before spawning child processes:
 - UE IDs must be unique across the cell.
 - Every referenced video segment and quality level must exist in the content registry.
 - Selected conditions must supply all required fields for the active backend.
-- At signaling L3+, `csp_controller` must be `"dummy"` (only supported value today) or omitted; other values are rejected.
+- `csp_controller` must be omitted, `"dummy"` or `"buffer_aware_priority"`; it only runs at signaling L3+. `csp_controller_settings` is only allowed with `"buffer_aware_priority"` and must hold known, finite settings.
+- All UEs, video and background, have scheduler priority 1 at baseline. An L3 controller scales that baseline ([Signaling](signaling.md#baseline-priorities)).
 
 Validation errors output the offending YAML path and halt execution immediately.
 

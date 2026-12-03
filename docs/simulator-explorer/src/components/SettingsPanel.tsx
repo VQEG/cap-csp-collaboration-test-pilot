@@ -9,7 +9,13 @@ import { IMPLEMENTATION_STATES } from "@/data/implementationStates";
 import { NETWORK_CONDITIONS, effectiveConditionView } from "@/data/networkConditions";
 import { SIGNALING_LEVELS } from "@/data/signalingLevels";
 import { effectiveGridAxes } from "@/model/experimentConfig";
-import { signalingLevelNumber, usesConstantRateBackend, usesFikoreBackend, type ExplorerSettings } from "@/model/explorerSettings";
+import {
+  signalingLevelNumber,
+  usesConstantRateBackend,
+  usesFikoreBackend,
+  type BufferAwarePrioritySettings,
+  type ExplorerSettings,
+} from "@/model/explorerSettings";
 
 interface SettingsPanelProps {
   settings: ExplorerSettings;
@@ -20,6 +26,16 @@ const CONDITION_GROUPS: { family: "core6" | "layered_extended" | "custom"; label
   { family: "core6", label: "Core-6 Test Plan (parametric)" },
   { family: "layered_extended", label: "Extended ablation (M02–M11)" },
   { family: "custom", label: "Custom parametric cell" },
+];
+
+/** Inputs of `csp_controller_settings`: key, label and step. */
+const CONTROLLER_SETTING_FIELDS: [keyof BufferAwarePrioritySettings, string, number][] = [
+  ["low_buffer_threshold_s", "low buffer (s)", 0.5],
+  ["high_buffer_threshold_s", "high buffer (s)", 0.5],
+  ["needs_data_priority_factor", "needs-data ×", 0.5],
+  ["stationary_priority_factor", "stationary ×", 0.05],
+  ["control_interval_s", "interval (s)", 0.5],
+  ["min_hold_s", "min hold (s)", 0.5],
 ];
 
 export function SettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
@@ -141,20 +157,51 @@ export function SettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
           className="h-8"
           onChange={(event) => updateSetting("planDownlinkMbps", event.target.value)}
         />
-        {highestLevel >= 3 && (
-          <div className="flex items-center gap-2 pt-1">
-            <Checkbox
-              id="dummy-controller"
-              checked={settings.dummyCspControllerEnabled}
-              disabled={settings.implementationState !== "master"}
-              onCheckedChange={(checked) => updateSetting("dummyCspControllerEnabled", checked === true)}
-            />
-            <Label htmlFor="dummy-controller" className="text-sm font-normal">
-              <T id="csp_controller">csp_controller: "dummy"</T>
-            </Label>
-          </div>
-        )}
       </SettingControl>
+      {highestLevel >= 3 && (
+        <SettingControl
+          title={<T id="csp_controller">CSP controller</T>}
+          hint={
+            settings.implementationState !== "master"
+              ? "The design view shows the specified controller"
+              : settings.cspController === "buffer_aware_priority"
+                ? "Thresholds in s of playable buffer. Factors multiply the baseline priority"
+                : undefined
+          }
+        >
+          <SegmentedChoice
+            value={settings.cspController}
+            options={[
+              ["buffer_aware_priority", "buffer-aware"],
+              ["dummy", "dummy"],
+              ["none", "none"],
+            ]}
+            onChange={(value) => updateSetting("cspController", value)}
+          />
+          {settings.cspController === "buffer_aware_priority" && (
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1 pt-1">
+              {CONTROLLER_SETTING_FIELDS.map(([key, label, step]) => (
+                <Label key={key} className="flex flex-col items-start gap-0.5 text-xs font-normal text-muted-foreground">
+                  {label}
+                  <Input
+                    type="number"
+                    min={0}
+                    step={step}
+                    value={settings.cspControllerSettings[key]}
+                    className="h-7"
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (event.target.value !== "" && Number.isFinite(value)) {
+                        updateSetting("cspControllerSettings", { ...settings.cspControllerSettings, [key]: value });
+                      }
+                    }}
+                  />
+                </Label>
+              ))}
+            </div>
+          )}
+        </SettingControl>
+      )}
     </Card>
   );
 }

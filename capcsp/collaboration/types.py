@@ -8,6 +8,11 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 
+# Scheduler priority of every UE, video or background, when nothing else is configured. It
+# matches the priority that the parametric cells (M01-M11) give all UEs.
+DEFAULT_BASELINE_PRIORITY = 1.0
+
+
 @dataclass(frozen=True)
 class CspControlIntent:
     """Backend-agnostic control intent; adapters map this to concrete knobs."""
@@ -27,10 +32,15 @@ class ControlDecision:
     proposed: CspControlIntent
     applied: bool
     reason: str
+    demand_state: str | None = None
+    """Demand state the controller put the UE in, if it uses demand states"""
+    previous_demand_state: str | None = None
+    cap_report: dict[str, Any] | None = None
+    """The CAP report the decision is based on"""
 
     def to_log_row(self) -> dict[str, Any]:
-        return {
-            "record_type": "control_proposal",
+        row: dict[str, Any] = {
+            "record_type": "control_applied" if self.applied else "control_proposal",
             "time_s": self.time_s,
             "ue_id": self.ue_id,
             "signaling_level": self.signaling_level,
@@ -39,3 +49,9 @@ class ControlDecision:
             "applied": self.applied,
             "reason": self.reason,
         }
+        if self.demand_state is not None:
+            row["demand_state"] = self.demand_state
+            row["previous_demand_state"] = self.previous_demand_state
+        if self.cap_report is not None:
+            row["cap_report"] = self.cap_report
+        return row

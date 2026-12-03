@@ -13,6 +13,29 @@ export const TCP_CONNECTION_MODES: TcpConnectionMode[] = ["persistent", "fresh",
 export type ConfigOutputKind = "run" | "grid";
 export type SwipeModelKind = "seeded" | "sequence";
 export type GridSweepMode = "conditions" | "load_sweep";
+/** `csp_controller` of the run config; "none" writes null. */
+export type CspControllerKind = "none" | "dummy" | "buffer_aware_priority";
+export const CSP_CONTROLLER_KINDS: CspControllerKind[] = ["none", "dummy", "buffer_aware_priority"];
+
+/** `csp_controller_settings` of the buffer-aware priority controller (capcsp/collaboration/buffer_aware_priority_controller.py). */
+export interface BufferAwarePrioritySettings {
+  control_interval_s: number;
+  low_buffer_threshold_s: number;
+  high_buffer_threshold_s: number;
+  needs_data_priority_factor: number;
+  stationary_priority_factor: number;
+  min_hold_s: number;
+}
+
+/** The defaults of `BufferAwarePriorityControllerSettings`. */
+export const DEFAULT_BUFFER_AWARE_PRIORITY_SETTINGS: BufferAwarePrioritySettings = {
+  control_interval_s: 1,
+  low_buffer_threshold_s: 5,
+  high_buffer_threshold_s: 7.5,
+  needs_data_priority_factor: 8,
+  stationary_priority_factor: 0.75,
+  min_hold_s: 2,
+};
 
 export const VIDEO_UE_COUNT_CHOICES = [1, 2, 3, 4, 6, 8];
 
@@ -63,7 +86,10 @@ export interface ExplorerSettings {
   tcpConnectionMode: TcpConnectionMode;
   /** Empty string means no plan rate in the config. */
   planDownlinkMbps: string;
-  dummyCspControllerEnabled: boolean;
+  /** Controller at L3 and above. */
+  cspController: CspControllerKind;
+  /** Settings of the buffer-aware priority controller. */
+  cspControllerSettings: BufferAwarePrioritySettings;
 }
 
 export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
@@ -89,7 +115,8 @@ export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
   acksOverFikoreUplink: true,
   tcpConnectionMode: "persistent",
   planDownlinkMbps: "",
-  dummyCspControllerEnabled: true,
+  cspController: "buffer_aware_priority",
+  cspControllerSettings: { ...DEFAULT_BUFFER_AWARE_PRIORITY_SETTINGS },
 };
 
 export function signalingLevelNumber(level: SignalingLevel): number {

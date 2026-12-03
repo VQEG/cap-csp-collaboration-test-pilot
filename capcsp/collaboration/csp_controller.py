@@ -4,10 +4,10 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any, Protocol, TextIO
+from typing import Any, Protocol
 
+from capcsp.collaboration.control_decision_log import ControlDecisionLog
 from capcsp.collaboration.types import ControlDecision, CspControlIntent
 from capcsp.shared_state.signaling import parse_signaling_level
 from capcsp.shared_state.table import SharedStateTable
@@ -41,15 +41,12 @@ class DummyCSPController:
         stall_priority_multiplier: float = 2.0,
     ) -> None:
         self._signaling_level = signaling_level.strip().upper()
-        self._log_path = log_path
         self._stall_priority_multiplier = stall_priority_multiplier
-        self._log_file: TextIO | None = None
+        self._log = ControlDecisionLog(log_path)
         self._last_logged: dict[int, tuple[Any, ...]] = {}
 
     def close(self) -> None:
-        if self._log_file is not None:
-            self._log_file.close()
-            self._log_file = None
+        self._log.close()
 
     def on_collaboration_tick(
         self,
@@ -89,8 +86,6 @@ class DummyCSPController:
         return decisions
 
     def _append_log(self, decision: ControlDecision) -> None:
-        if self._log_path is None:
-            return
         row = decision.to_log_row()
         key = (
             row.get("reason"),
@@ -100,9 +95,4 @@ class DummyCSPController:
         if self._last_logged.get(decision.ue_id) == key:
             return
         self._last_logged[decision.ue_id] = key
-        if self._log_file is None:
-            self._log_path.parent.mkdir(parents=True, exist_ok=True)
-            self._log_file = self._log_path.open("a", encoding="utf-8")
-        line = json.dumps(row, allow_nan=False) + "\n"
-        self._log_file.write(line)
-        self._log_file.flush()
+        self._log.append(decision)

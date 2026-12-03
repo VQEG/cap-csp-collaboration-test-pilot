@@ -18,7 +18,8 @@ class SfVCapReporter:
     """SFV harness: ``cap_reports`` IPC on the Node player bridge.
 
     The reply holds only reports SFV drained since the previous step (stall edges, video
-    switches, buffer threshold crossings, at most one per second per UE); it is often ``{}``.
+    switches, buffer threshold crossings, start or end of open requests, at most one per second
+    per UE); it is often ``{}``. Fields an older SFV does not send are ``None``.
     """
 
     def __init__(self, bridge: Any) -> None:
@@ -38,5 +39,21 @@ class SfVCapReporter:
                 playable_buffer_s=float(payload["playable_buffer_s"]),
                 current_video_id=str(payload["current_video_id"]),
                 swipe_rate_per_s=float(payload["swipe_rate_per_s"]),
+                open_request_count=_optional_int(payload.get("open_request_count")),
+                outstanding_request_bytes=_optional_int(payload.get("outstanding_request_bytes")),
+                prefetched_next_videos_s=_optional_float(payload.get("prefetched_next_videos_s")),
+                is_starting_up=_optional_bool(payload.get("is_starting_up")),
             )
             table.write_cap_report(ue_id, report)
+
+
+def _optional_int(value: Any) -> int | None:
+    return None if value is None else int(value)
+
+
+def _optional_bool(value: Any) -> bool | None:
+    return None if value is None else bool(value)
+
+
+def _optional_float(value: Any) -> float | None:
+    return None if value is None else float(value)

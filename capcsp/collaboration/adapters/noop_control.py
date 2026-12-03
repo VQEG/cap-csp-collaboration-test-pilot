@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from capcsp.collaboration.types import CspControlIntent
+from capcsp.collaboration.types import DEFAULT_BASELINE_PRIORITY, CspControlIntent
 
 
 class NoOpControlAdapter:
@@ -14,7 +14,10 @@ class NoOpControlAdapter:
         self._baseline = dict(baseline_by_ue or {})
 
     def read_baseline(self, ue_id: int) -> CspControlIntent:
-        return self._baseline.get(ue_id, CspControlIntent(priority=1.0))
+        return self._baseline.get(ue_id, CspControlIntent(priority=DEFAULT_BASELINE_PRIORITY))
+
+    def has_configured_baseline(self, ue_id: int) -> bool:
+        return ue_id in self._baseline
 
     def apply(self, ue_id: int, intent: CspControlIntent) -> None:
         _ = (ue_id, intent)

@@ -12,7 +12,7 @@ export interface ImplementationStatus {
   explanation: string;
 }
 
-const CONTROLLER_STILL_OPEN = "The controller itself (algorithm, inputs, interval, damping) is still to be specified. L3 is not part of milestone 1.";
+const BUFFER_AWARE_CONTROLLER = "The buffer-aware priority controller (`docs/signaling.md`) raises a video UE's priority while it needs data and lowers it slightly while its buffer is full, every second, with hysteresis and a minimum hold. It does not use rate caps yet.";
 
 export function describeImplementationStatus(settings: ExplorerSettings): ImplementationStatus {
   const level = signalingLevelNumber(settings.signalingLevel);
@@ -27,13 +27,13 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
       return {
         kind: "partial",
         title: "Specified in parts",
-        explanation: `A controller can change how the network serves a UE with \`set_ue_control\`. On \`ConstantRateBackend\`, \`rmax_mbps\` caps the UE's rate from the next step, and \`priority\` is recorded. ${CONTROLLER_STILL_OPEN}`,
+        explanation: `A controller can change how the network serves a UE with \`set_ue_control\`. On \`ConstantRateBackend\`, \`rmax_mbps\` caps the UE's rate from the next step, and \`priority\` is recorded. ${BUFFER_AWARE_CONTROLLER}`,
       };
     if (level === 3)
       return {
         kind: "partial",
         title: "Specified in parts",
-        explanation: `A controller can change how the network serves a UE with \`set_ue_control\`. FikoRE takes a scheduling priority and a rate cap (\`rmax_mbps\`). ${CONTROLLER_STILL_OPEN}`,
+        explanation: `A controller can change how the network serves a UE with \`set_ue_control\`. FikoRE takes a scheduling priority and a rate cap (\`rmax_mbps\`). ${BUFFER_AWARE_CONTROLLER}`,
       };
     if (level === 4)
       return {
@@ -85,18 +85,36 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
     };
   }
   if (level === 3) {
-    if (!settings.dummyCspControllerEnabled)
+    const reports =
+      "The player also reports stalls, buffer level, open requests, outstanding bytes, prefetched seconds of the next videos, current video and swipe rate.";
+    if (settings.cspController === "none")
       return {
         kind: "partial",
         title: "Player reports only",
-        explanation:
-          "The player also reports to the network: stalls, buffer level, current video and swipe rate. To have a controller read these reports, set `csp_controller: \"dummy\"`.",
+        explanation: `${reports} To have a controller read these reports, set \`csp_controller\` to \`"buffer_aware_priority"\` or \`"dummy"\`.`,
+      };
+    if (settings.cspController === "dummy")
+      return {
+        kind: "partial",
+        title: "Implemented as a dry run",
+        explanation: `${reports} \`DummyCSPController\` reads these reports. When a player stalls, it proposes to double that UE's priority and logs the proposal to \`csp-control.jsonl\` without applying it.`,
+      };
+    if (settings.networkBackend === "mock")
+      return {
+        kind: "partial",
+        title: "Implemented, no effect on mock",
+        explanation: `${reports} ${BUFFER_AWARE_CONTROLLER} The mock backend gets \`NoOpControlAdapter\`, so the decisions are only logged to \`csp-control.jsonl\`.`,
+      };
+    if (constantRate)
+      return {
+        kind: "partial",
+        title: "Implemented, no effect on constant rate",
+        explanation: `${reports} ${BUFFER_AWARE_CONTROLLER} The constant_rate backend records \`priority\` without effect, since every UE has its own rate.`,
       };
     return {
-      kind: "partial",
-      title: "Implemented as a dry run",
-      explanation:
-        "The player also reports stalls, buffer level, current video and swipe rate. `DummyCSPController` reads these reports. When a player stalls, it proposes to double that UE's priority and logs the proposal to `csp-control.jsonl`. The proposal is not applied yet.",
+      kind: "ok",
+      title: "Implemented",
+      explanation: `${reports} ${BUFFER_AWARE_CONTROLLER} FikoRE applies the priority in its PF scheduler, so the background UEs get less; \`background-telemetry.jsonl\` and \`cell-kpis.csv\` show what they lose.`,
     };
   }
   return {

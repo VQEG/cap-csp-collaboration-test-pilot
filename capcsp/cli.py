@@ -13,6 +13,7 @@ from rich.console import Console
 from capcsp.content.per_title_ladder_catalogue import write_per_title_ladder_catalogues
 from capcsp.runner.grid_execution import cell_is_finished, run_grid
 from capcsp.runner.grid_specification import GridSpecification
+from capcsp.runner.cell_kpis import collect_cell_kpis, write_cell_kpis
 from capcsp.runner.kpis import collect_kpis, write_kpis
 from capcsp.runner.report import write_report
 from capcsp.runner.run import load_config
@@ -30,7 +31,7 @@ DEFAULT_OUTPUT_ROOT = Path("output")
 def main() -> None:
     parser = argparse.ArgumentParser(prog="capcsp", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    run = commands.add_parser("run", help="Run an experiment, then write kpis.csv and report.md")
+    run = commands.add_parser("run", help="Run an experiment, then write kpis.csv, cell-kpis.csv and report.md")
     run.add_argument("config", type=Path, help="Experiment configuration (JSON)")
     run.add_argument("output", type=Path, nargs="?", help="Output directory (default: output/runs/<run_id>)")
     run.add_argument("-f", "--force", action="store_true", help="Run again even if the output directory holds a run")
@@ -63,6 +64,7 @@ def main() -> None:
         manifest = run_experiment_with_progress(args.config, args.output, console)
         rows = collect_kpis(args.output)
         write_kpis(rows, args.output / "kpis.csv")
+        write_cell_kpis([collect_cell_kpis(args.output)], args.output / "cell-kpis.csv")
         write_report([args.output], args.output / "report.md")
         console.print(kpi_table(rows, f"{manifest['run_id']}: {manifest['status']} in {manifest['wall_s']} s"))
         console.print(f"Results in {args.output}")

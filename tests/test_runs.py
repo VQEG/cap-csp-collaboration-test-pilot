@@ -307,3 +307,63 @@ def test_fikore_run_repeats_with_a_different_python_hash_seed(tmp_path: Path) ->
     # The stalls come from the timeline set by the section override in the config
     record = json.loads((tmp_path / "first" / "sessions" / "ue-0.json").read_text())["sessionRecord"]
     assert record["session_summary"]["stall_count_total"] == 1
+
+
+def test_l3_buffer_aware_priority_on_mock_logs_applied_changes(tmp_path: Path) -> None:
+    output = run(
+        tmp_path,
+        "b1-b2-two-ue-mock",
+        signaling_level="L3",
+        csp_controller="buffer_aware_priority",
+        csp_controller_settings={"min_hold_s": 1.0},
+        duration_s=3.0,
+    )
+    rows = [json.loads(line) for line in (output / "csp-control.jsonl").read_text().splitlines()]
+    assert rows and all(row["applied"] and row["record_type"] == "control_applied" for row in rows)
+    assert {row["demand_state"] for row in rows} <= {"needs_data", "stationary", "neutral"}
+    assert "open_request_count" in rows[0]["cap_report"]
+    # The first boost is the start of the first video, not a stall
+    assert (rows[0]["reason"], rows[0]["cap_report"]["is_starting_up"]) == ("startup", True)
+    # The level comes from the run config, also for an SFV that records L0
+    assert {row["signaling_level"] for row in collect_kpis(output)} == {"L3"}
+
+
+def test_rerun_into_the_same_directory_replaces_the_logs(tmp_path: Path) -> None:
+    settings = {"signaling_level": "L3", "csp_controller": "buffer_aware_priority", "duration_s": 3.0}
+    output = run(tmp_path, "b1-b2-two-ue-mock", **settings)
+    logs = {name: (output / name).read_text() for name in ("csp-control.jsonl", "shared-state.jsonl")}
+    run(tmp_path, "b1-b2-two-ue-mock", **settings)
+    assert {name: (output / name).read_text() for name in logs} == logs
+    run(tmp_path, "b1-b2-two-ue-mock", **(settings | {"signaling_level": "L2"}))
+    assert not (output / "csp-control.jsonl").exists()
+
+
+@pytest.mark.skipif(
+    not Path(TransportFikoreConfig().fikore_binary).exists(), reason="FikoRE binary is not built (Linux only)"
+)
+def test_l3_buffer_aware_priority_on_fikore_with_background_ues(tmp_path: Path) -> None:
+    from capcsp.runner.cell_kpis import collect_cell_kpis
+
+    config = json.loads((CONFIGS / "layered" / "m04-b2.json").read_text())
+    config.update(
+        content=str(CONFIGS.parent / "content" / "sfv-portrait-hd-90s.json"),
+        duration_s=4,
+        signaling_level="L3",
+        csp_controller="buffer_aware_priority",
+    )
+    config_path = tmp_path / "m04-l3.json"
+    config_path.write_text(json.dumps(config))
+    output = tmp_path / "out"
+    manifest = run_experiment(config_path, output)
+    assert manifest["status"] == "completed"
+    assert manifest["baseline_priority_by_ue"] == {"0": 1.0}
+    assert set(manifest["background_priority_by_group"].values()) == {1.0}
+    control_rows = [json.loads(line) for line in (output / "csp-control.jsonl").read_text().splitlines()]
+    assert control_rows[0]["demand_state"] == "needs_data"
+    assert control_rows[0]["proposed"]["priority"] == 8.0
+    assert control_rows[0]["reason"] == "startup"
+    background_rows = [json.loads(line) for line in (output / "background-telemetry.jsonl").read_text().splitlines()]
+    assert {row["time_s"] for row in background_rows} == {1.0, 2.0, 3.0, 4.0}
+    cell = collect_cell_kpis(output)
+    assert cell["background_ue_count"] > 0
+    assert cell["l3_needs_data_s"] > 0
