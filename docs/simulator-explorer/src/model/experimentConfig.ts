@@ -13,6 +13,7 @@ import { BEHAVIOR_MIXES, BEHAVIOR_PARAMETERS, PLAYER_BEHAVIORS, behaviorOfUe, ty
 import {
   CONSTANT_RATE_CANCELLATION_TAIL_BYTES,
   CONSTANT_RATE_SYNTHETIC_DELAY_MS,
+  bufferAwarePrioritySettingsError,
   constantRateDownlinkMbps,
   signalingLevelNumber,
   usesConstantRateBackend,
@@ -346,6 +347,11 @@ export function configValidationError(settings: ExplorerSettings): string | null
   if (settings.networkBackend !== "mock" && settings.swipeModel === "sequence") {
     const times = parseSwipeTimes(settings.swipeTimesS);
     if (typeof times === "string") return times;
+  }
+  const levels = settings.configOutputKind === "grid" ? effectiveGridAxes(settings).signalingLevels : [settings.signalingLevel];
+  if (settings.cspController === "buffer_aware_priority" && Math.max(...levels.map(signalingLevelNumber)) >= 3) {
+    const controllerErr = bufferAwarePrioritySettingsError(settings.cspControllerSettings);
+    if (controllerErr) return controllerErr;
   }
   return null;
 }

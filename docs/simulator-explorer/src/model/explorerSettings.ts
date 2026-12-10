@@ -37,6 +37,18 @@ export const DEFAULT_BUFFER_AWARE_PRIORITY_SETTINGS: BufferAwarePrioritySettings
   min_hold_s: 2,
 };
 
+/** The checks of `BufferAwarePriorityControllerSettings.from_dict`, so the explorer does not copy a config that `capcsp run` rejects. */
+export function bufferAwarePrioritySettingsError(settings: BufferAwarePrioritySettings): string | null {
+  if (!Object.values(settings).every(Number.isFinite)) return "Controller settings must be finite numbers.";
+  if (settings.control_interval_s <= 0) return "The controller interval must be positive.";
+  if (settings.low_buffer_threshold_s < 0 || settings.low_buffer_threshold_s > settings.high_buffer_threshold_s) {
+    return "The low buffer threshold must be between 0 and the high buffer threshold.";
+  }
+  if (settings.needs_data_priority_factor <= 0 || settings.stationary_priority_factor <= 0) return "The priority factors must be positive.";
+  if (settings.min_hold_s < 0) return "The minimum hold must not be negative.";
+  return null;
+}
+
 export const VIDEO_UE_COUNT_CHOICES = [1, 2, 3, 4, 6, 8];
 
 export interface GridAxes {

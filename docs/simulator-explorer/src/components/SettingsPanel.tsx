@@ -10,6 +10,7 @@ import { NETWORK_CONDITIONS, effectiveConditionView } from "@/data/networkCondit
 import { SIGNALING_LEVELS } from "@/data/signalingLevels";
 import { effectiveGridAxes } from "@/model/experimentConfig";
 import {
+  bufferAwarePrioritySettingsError,
   signalingLevelNumber,
   usesConstantRateBackend,
   usesFikoreBackend,
@@ -51,6 +52,7 @@ export function SettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
   const levels = settings.configOutputKind === "grid" ? effectiveGridAxes(settings).signalingLevels : [settings.signalingLevel];
   const highestLevel = Math.max(...levels.map(signalingLevelNumber));
   const levelScope = settings.configOutputKind === "grid" ? "a level of the grid" : "the level";
+  const controllerSettingsError = bufferAwarePrioritySettingsError(settings.cspControllerSettings);
   return (
     <Card className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-x-5 gap-y-4 px-4">
       <SettingControl title="Implementation" hint={IMPLEMENTATION_STATES[settings.implementationState].hint}>
@@ -188,6 +190,7 @@ export function SettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
                     min={0}
                     step={step}
                     value={settings.cspControllerSettings[key]}
+                    aria-invalid={controllerSettingsError !== null}
                     className="h-7"
                     onChange={(event) => {
                       const value = Number(event.target.value);
@@ -198,6 +201,7 @@ export function SettingsPanel({ settings, updateSetting }: SettingsPanelProps) {
                   />
                 </Label>
               ))}
+              {controllerSettingsError && <span className="col-span-2 text-xs text-destructive">{controllerSettingsError}</span>}
             </div>
           )}
         </SettingControl>
