@@ -72,7 +72,7 @@ def collect_cell_kpis(run_dir: Path) -> dict[str, Any]:
     - `video_goodput_mean_mbps`: mean goodput of the video UEs, as in kpis.csv
     - `background_ue_count`: background UEs that had a session attached at some time
     - `background_goodput_mean_mbps`: bytes of all background UEs over their summed active time
-    - `background_target_attainment_ratio`: that goodput divided by the mean target rate
+    - `background_target_attainment_ratio`: that goodput divided by the mean target rate, weighted by active time
     - `video_hossfeld_*`, `video_jain_*`: the fairness among the video UEs, from `collect_cell_fairness`
     - `jain_all_ue_goodput`: Jain's index over the goodput of every video and background UE
     - `l3_control_changes`: priority changes the controller applied
@@ -86,8 +86,6 @@ def collect_cell_kpis(run_dir: Path) -> dict[str, Any]:
     background_active_s = sum(row["active_s"] for row in background_rows)
     background_bytes = sum(row["delivered_bytes"] for row in background_rows)
     background_goodput = background_bytes * 8 / background_active_s / 1e6 if background_active_s > 0 else None
-    target_rates = [row["target_rate_mbps"] for row in background_rows]
-    mean_target = sum(target_rates) / len(target_rates) if target_rates else None
     control_rows = [row for row in _read_jsonl(run_dir / "csp-control.jsonl") if row.get("applied")]
     time_shares = collect_control_time_shares(run_dir, end_s)
     row: dict[str, Any] = {
@@ -99,9 +97,7 @@ def collect_cell_kpis(run_dir: Path) -> dict[str, Any]:
         "video_goodput_mean_mbps": sum(video_goodputs) / len(video_goodputs) if video_goodputs else None,
         "background_ue_count": len(background_rows),
         "background_goodput_mean_mbps": background_goodput,
-        "background_target_attainment_ratio": (
-            background_goodput / mean_target if background_goodput is not None and mean_target else None
-        ),
+        "background_target_attainment_ratio": background_target_attainment(background_rows),
         **{f"video_{key}": value for key, value in collect_cell_fairness(video_rows).items() if key != "ue_count"},
         "jain_all_ue_goodput": jain_fairness(
             video_goodputs + [row["goodput_while_active_mbps"] for row in background_rows]
@@ -113,7 +109,20 @@ def collect_cell_kpis(run_dir: Path) -> dict[str, Any]:
     return {key: round(value, 4) if isinstance(value, float) else value for key, value in row.items()}
 
 
+def background_target_attainment(background_rows: list[dict[str, Any]]) -> float | None:
+    """Delivered bytes over the bytes the targets ask for in the same active time, over all background UEs.
+
+    This equals the pooled goodput divided by the mean target rate weighted by active time.
+    """
+    target_bits = sum(row["target_rate_mbps"] * 1e6 * row["active_s"] for row in background_rows)
+    if target_bits <= 0:
+        return None
+    return sum(row["delivered_bytes"] * 8 for row in background_rows) / target_bits
+
+
 def write_cell_kpis(rows: list[dict[str, Any]], path: Path) -> None:
+    if not rows:
+        return
     with open(path, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()

@@ -20,7 +20,7 @@ from capcsp.collaboration.cap_reporter import SfVCapReporter
 from capcsp.collaboration.factory import build_collaboration_stack
 from capcsp.collaboration.types import CspControlIntent
 from capcsp.network.transport_fikore import BackgroundUeTelemetrySampler
-from capcsp.runner.cell_kpis import collect_control_time_shares
+from capcsp.runner.cell_kpis import background_target_attainment, collect_control_time_shares
 from capcsp.shared_state.table import InMemorySharedStateTable
 from capcsp.shared_state.types import CapReport
 
@@ -231,6 +231,15 @@ def test_control_time_shares(tmp_path: Path) -> None:
     ]
     (tmp_path / "csp-control.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     assert collect_control_time_shares(tmp_path, end_s=10.0) == {"needs_data": 11.0, "stationary": 6.0}
+
+
+def test_background_target_attainment_weights_targets_by_active_time() -> None:
+    rows = [
+        {"target_rate_mbps": 4.0, "active_s": 10.0, "delivered_bytes": 4e6 * 10 / 8},
+        {"target_rate_mbps": 1.0, "active_s": 30.0, "delivered_bytes": 0.5e6 * 30 / 8},
+    ]
+    assert background_target_attainment(rows) == pytest.approx((40 + 15) / (40 + 30))
+    assert background_target_attainment([]) is None
 
 
 def test_fikore_control_adapter_baseline_follows_the_scenario_priority() -> None:

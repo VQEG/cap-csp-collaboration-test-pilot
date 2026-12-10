@@ -265,6 +265,8 @@ def collect_video_scores(run_dir: Path) -> list[dict[str, Any]]:
 
 
 def write_kpis(rows: list[dict[str, Any]], path: Path) -> None:
+    if not rows:
+        return
     with open(path, "w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()
