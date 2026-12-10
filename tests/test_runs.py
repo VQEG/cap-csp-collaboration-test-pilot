@@ -338,6 +338,15 @@ def test_rerun_into_the_same_directory_replaces_the_logs(tmp_path: Path) -> None
     assert not (output / "csp-control.jsonl").exists()
 
 
+def test_rerun_with_fewer_ues_removes_the_old_session_records(tmp_path: Path) -> None:
+    output = run(tmp_path, "b1-b2-two-ue-mock", duration_s=3.0)
+    assert sorted(path.name for path in (output / "sessions").glob("ue-*.json")) == ["ue-0.json", "ue-1.json"]
+    config = json.loads((CONFIGS / "b1-b2-two-ue-mock.json").read_text())
+    run(tmp_path, "b1-b2-two-ue-mock", duration_s=3.0, sessions=config["sessions"][:1])
+    assert [path.name for path in (output / "sessions").glob("ue-*.json")] == ["ue-0.json"]
+    assert len(collect_kpis(output)) == 1
+
+
 @pytest.mark.skipif(
     not Path(TransportFikoreConfig().fikore_binary).exists(), reason="FikoRE binary is not built (Linux only)"
 )

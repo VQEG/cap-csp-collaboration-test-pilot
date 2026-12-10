@@ -194,6 +194,9 @@ def run_experiment(
     # A rerun into the same directory (grid --force) must not append to the logs of the last run
     for name in RUN_LOGS_REMOVED_BEFORE_A_RUN:
         (output_dir / name).unlink(missing_ok=True)
+    # Scoring reads every sessions/ue-*.json, so session records of UEs the new run lacks must go
+    for stale_session in (output_dir / "sessions").glob("ue-*.json"):
+        stale_session.unlink()
     player_config = {key: config[key] for key in PLAYER_KEYS if key in config}
     player_config["dataset"] = json.loads(Path(config["content_path"]).read_text(encoding="utf-8"))
     player_config["network_backend"] = config["network_backend"]
