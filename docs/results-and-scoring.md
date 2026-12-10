@@ -11,8 +11,10 @@ Each run produces one structured session record per video UE. Scoring is compute
 - `network-steps.jsonl`: every network step with the player's response (download events only, plus `collaboration`)
 - `telemetry.jsonl`: CSP telemetry samples per UE, one every `csp_telemetry_interval_s` (1 s by default) plus a final partial one; the same samples are written to the shared table, and they are the KPI input
 - `shared-state.jsonl`: append-only audit of shared table writes (CSP and CAP fields per UE)
-- `csp-control.jsonl`: present when `signaling_level` is L3+ and `csp_controller` is `"dummy"`; control proposals from `CSPController`
-- `kpis.csv` and `report.md`: KPIs per UE, including the combined P.1203 scores and the swipe-delay score; the report also lists the cell fairness, scores per video and the model versions
+- `csp-control.jsonl`: present when `signaling_level` is L3+ and `csp_controller` is set; proposals of the dummy controller, or the priority changes of the buffer-aware priority controller ([Signaling](signaling.md#l3-buffer-aware-priority-controller))
+- `background-telemetry.jsonl`: FikoRE runs with background UEs; goodput, active time and target rate of each background UE per `csp_telemetry_interval_s`
+- `kpis.csv` and `report.md`: KPIs per UE, including the combined P.1203 scores and the swipe-delay score; the report also lists the cell fairness, the background UEs and L3 control, scores per video and the model versions
+- `cell-kpis.csv`: one row of cell KPIs per run, see [Cell KPIs](#cell-kpis)
 - `player.log`: error output of the player process
 - `fikore-effective.ini`, `fikore.log`, and (when synthesized by `parametric_cell`) `fikore-timeline.ndjson`: scenario, log, and replayed control timeline of the FikoRE backend
 
@@ -192,6 +194,19 @@ Each video record includes:
 - P.1204.1 Mode 0 segment scores and P.1203 scores
 
 Time to first byte uses the earliest request of the video that received a byte. It is `null` if no request of the video received a byte. Aggregate KPIs exclude `null` values.
+
+## Cell KPIs
+
+`cell-kpis.csv` has one row per run, and a grid writes all rows to its own `cell-kpis.csv`. `capcsp/runner/cell_kpis.py` computes them. They show what happens to the rest of the cell, which matters at L3, where priority given to the video UEs is taken from the others.
+
+- `video_goodput_mean_mbps`: mean `goodput_mbps` of the video UEs
+- `background_ue_count`: background UEs that had a session attached at some time
+- `background_goodput_mean_mbps`: bytes received in order by all background UEs, divided by their summed time with a session attached
+- `background_target_attainment_ratio`: that goodput divided by the background UEs' target rate (4 Mbit/s in M01–M11)
+- `video_hossfeld_p1203_o46`, `video_hossfeld_sfv_nt_mos`, `video_jain_goodput_mbps`, `video_jain_throughput_mbps`: the [cell fairness](#cell-fairness) among the video UEs
+- `jain_all_ue_goodput`: Jain's index, as in [Cell Fairness](#cell-fairness), over the goodput of every video and background UE; the UEs have different demands, so compare it between paired runs rather than read it absolutely
+- `l3_control_changes`: priority changes the L3 controller applied
+- `l3_needs_data_s`, `l3_stationary_s`: seconds the video UEs spent with a raised or lowered priority, summed over UEs
 
 ## Aggregate Evaluation Formulas
 

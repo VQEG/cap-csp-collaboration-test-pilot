@@ -5,6 +5,7 @@ Output directory layout:
 - <run_id>/: the normal output of one run, plus experiment.json (its configuration) and error.log on failure
 - index.csv: one row per cell with its axis values, configuration hash, status and wall time
 - kpis.csv: the KPI rows of all completed cells, led by the axes that the KPI table lacks (UE count, mix, replication)
+- cell-kpis.csv: one row of cell KPIs (background UEs, fairness, L3 control) per completed cell, with the same axes
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from queue import Empty
 from typing import Any, Protocol
 
 from capcsp.runner.grid_specification import GridCell, GridSpecification
+from capcsp.runner.cell_kpis import collect_cell_kpis, write_cell_kpis
 from capcsp.runner.kpis import collect_kpis, write_kpis
 from capcsp.runner.report import write_report
 from capcsp.runner.run import run_experiment
@@ -93,6 +95,7 @@ def run_grid_cell(run_id: str, experiment_config: dict[str, Any], cell_dir: Path
     try:
         run_experiment(config_path, cell_dir, on_step=report_step)
         write_kpis(collect_kpis(cell_dir), cell_dir / "kpis.csv")
+        write_cell_kpis([collect_cell_kpis(cell_dir)], cell_dir / "cell-kpis.csv")
         write_report([cell_dir], cell_dir / "report.md")
     except Exception as error:  # a failed cell must not stop the grid
         (cell_dir / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
@@ -196,19 +199,23 @@ def write_grid_kpis(cells: list[GridCell], output_dir: Path) -> list[dict[str, A
     The KPI rows already hold the condition and signaling level; the other axes become leading columns.
     """
     rows = []
+    cell_rows = []
     for cell in cells:
-        cell_kpis = output_dir / cell.run_id / "kpis.csv"
-        if not cell_is_finished(cell, output_dir / cell.run_id):
+        cell_dir = output_dir / cell.run_id
+        if not cell_is_finished(cell, cell_dir):
             continue
-        with open(cell_kpis, newline="", encoding="utf-8") as file:
+        axis_values = {
+            "content_catalogue": cell.content_catalogue,
+            "ue_count": cell.ue_count,
+            "behavior_mix": cell.behavior_mix,
+            "replication": cell.replication,
+        }
+        with open(cell_dir / "kpis.csv", newline="", encoding="utf-8") as file:
             for row in csv.DictReader(file):
-                axis_values = {
-                    "content_catalogue": cell.content_catalogue,
-                    "ue_count": cell.ue_count,
-                    "behavior_mix": cell.behavior_mix,
-                    "replication": cell.replication,
-                }
                 rows.append({**axis_values, **row})
+        cell_rows.append({**axis_values, **collect_cell_kpis(cell_dir)})
     if rows:
         write_kpis(rows, output_dir / "kpis.csv")
+    if cell_rows:
+        write_cell_kpis(cell_rows, output_dir / "cell-kpis.csv")
     return rows

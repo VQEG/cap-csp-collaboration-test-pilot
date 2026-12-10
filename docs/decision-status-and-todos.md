@@ -7,7 +7,7 @@ When we settle an open point, update the relevant specification and tick it off 
 ## Current Blockers
 
 - Final network conditions: the parametric single-cell 5G presets `M01`–`M11` (`Core-6` = `M01`, `M04`, `M05`, `M07`, `M09`, `M10`; `M11` is the deterministic `urban_bus` stop-and-go condition that replaced the pedestrian preset) synthesized by `capcsp/network/parametric_cell.py` replace the retired legacy point conditions and run end to end over unconstrained Proportional Fair scheduling with application-paced TCP competing UEs, pending final group sign-off on any additional throttling/backhaul profiles.
-- Player and video definitions: Michi's group defines the final content catalogue, quality ladder and exact B1/B2 rules. Until then, `65 s` FikoRE runs use the **provisional** synthetic 18-video Full HD portrait catalogue (`configs/content/sfv-portrait-hd-90s.json`), while short smoke tests use the three-video SFV fixture. Per-title ladders from Samuel's real encodes of the AOM CTC a2_2k long clips are available for five encoders and 1, 2, 4 and 5 s segments (`configs/content/aomctc-a2-2k-long/`, grid `configs/grids/aomctc-encoding-conditions.json`); the group still has to pick the encoder(s) and segment duration for the main grids.
+- Player and video definitions: Michi's group defines the final content catalogue, quality ladder and exact B1/B2 rules. Until then, `65 s` FikoRE runs use the **provisional** synthetic 18-video Full HD portrait catalogue (`configs/content/sfv-portrait-hd-90s.json`), while short smoke tests use the three-video SFV fixture. Per-title ladders from Samuel's real encodes of the AOM CTC a2_2k long clips are available for five encoders and 1, 2, 4 and 5 s segments (`configs/content/aomctc-a2-2k-long/`, grid `configs/grids/aomctc-encoding-conditions.json`). The group chose 5 s segments (24 November call). The encoder stays a grid setting for now: grids list the five 5 s catalogues in `content_catalogues` (for example `configs/grids/l3-priority-vs-l2.json`). Moving the layered and L1 cap configurations to the 5 s catalogues waits until the defaults are settled.
 
 ## Player and Video Definitions
 
@@ -17,7 +17,8 @@ Owner: Michi's group. This covers the player behaviour (B1/B2 rules, prefetch pa
 - [ ] Write down the exact B1 and B2 rules, including MPS (max preloaded segments) and PSPV (preload segments per video) values, when preloading starts, how often it is re-evaluated, the bandwidth estimator and its safety margin, and how quality is chosen per video ([Player API](player-api.md#baseline-policies), [Prefetching Terminology](player-api.md#prefetching-terminology)).
 - [ ] Define the content catalogue in the SFV `content.json` format: number of videos, video durations, codec, number of quality levels, bitrates per level and segment duration. This replaces the three 6 s fixture videos ([Experiments](experiments.md#content-registry)). Open review comments ask for VP9 or AV1, 4–5 tracks and segments of 3 s or less instead of H.264 with 3 × 5 s segments. The swipe delay model that Sara proposes also needs longer sessions: its [source study](https://arxiv.org/abs/2603.18575) used six videos of 23–60 s, with viewing times of 2–16 s per video.
 - [x] Build per-title ladder catalogues from real encodes (AOM CTC a2_2k long clips, x264, x265, VP9, libaom, SVT-AV1, 1/2/4/5 s segments, VMAF v1 5H targets 50–90) and make the catalogue a grid axis ([catalogue README](../configs/content/aomctc-a2-2k-long/README.md)).
-- [ ] Choose the encoder(s) and segment duration for the main grids, and whether the per-title ladders replace the synthetic catalogue. Samuel's results: AV1 needs about 42 % less bitrate than x264, x265 about 24 %; 1 s segments cost 3–10 % more than 2 s, 4 s segments save 2–4 %.
+- [x] Choose the segment duration for the main grids: 5 s, as used by Facebook and Instagram.
+- [ ] Choose the encoder(s), or keep the encoder as a grid axis, and decide whether the per-title ladders replace the synthetic catalogue as the default. Samuel's results: AV1 needs about 42 % less bitrate than x264, x265 about 24 %; 1 s segments cost 3–10 % more than 2 s, 4 s segments save 2–4 %.
 - [ ] Replace the synthetic split of each representation into segments with real segment sizes from the encodes.
 - [x] Add width, height, codec and frame rate to the session record ([SFV PR #1](https://github.com/micseu/SFV-Reference-Implementation/pull/1)).
 - [ ] Define the swipe profiles SP1–SP3 (mean watch time per profile) and whether SP1 (slow) is needed. Sara proposes a viewing pattern based on [Jung et al. (2025)](https://doi.org/10.1145/3715668.3736346): 36.51% of videos watched to 0–25%, 9.06% to 25–50%, 7.58% to 50–75% and 46.85% to 75–100%.
@@ -76,7 +77,7 @@ Owner: Werner
 - [x] Wire CAP reports and the shared state table into the runner ([Signaling](signaling.md)).
 - [x] Feed `L1` `plan_downlink_mbps` into the SFV `B1` and `B2` rules: they cap their eligible ABR bitrate at `plan_downlink_mbps * planSafetyFactor` ([Signaling](signaling.md#signaling-levels)).
 - [ ] Feed the `L2` live telemetry fields (`achieved_throughput_mbps`, `rtt_ms`, `loss_rate`, `congestion_rate`) into SFV policies so that `L2` changes player behaviour beyond `L1` ([Signaling](signaling.md)).
-- [ ] Call effective `set_ue_control()` from an active `L3` controller so that `L3` changes the network side ([Signaling](signaling.md)).
+- [x] Call effective `set_ue_control()` from an active `L3` controller so that `L3` changes the network side ([Signaling](signaling.md#l3-buffer-aware-priority-controller)).
 - [ ] Build the real-HTTP path: an origin server, with traffic through FikoRE in emulated mode ([Network Backend API](network-backend-api.md#real-http-validation-architecture)).
 - [ ] Decide whether to unify the naming in `sessions/ue-<id>.json`: the SFV result object uses camelCase (`sessionRecord`, `terminationReason`), while the record inside it uses snake_case (`session_id`, `representation_intervals`).
 
@@ -85,9 +86,15 @@ Owner: Werner
 Owners: Pablo and Werner
 
 - [x] Run a dummy controller in each step and log its decisions to `csp-control.jsonl` ([Collaboration](collaboration.md)).
-- [ ] Turn each `CapReport` into scheduler weights and `rmax_mbps` caps ([Signaling](signaling.md#l3-network-controller-interface)).
-- [ ] Choose how often the controller runs, how quickly it may change values, and how long changes remain active ([Signaling](signaling.md#l3-network-controller-interface)).
-- [ ] Enable effective `TransportBackend.set_ue_control()` from a real `CSPController` ([Network Backend API](network-backend-api.md#interface-definition), [Message Reference](fikore-cosim-messages.md#set)). Priority and rate cap are already mapped to FikoRE; conditions must use proportional-fair scheduling or priority is ignored.
+- [x] Add open requests, outstanding bytes and prefetched seconds of the next videos to the SFV CAP report ([Signaling](signaling.md#cap-telemetry-reports)). The SFV change is on a local branch and needs a PR in the SFV repository.
+- [x] Turn each `CapReport` into a scheduler priority with hysteresis and a minimum hold; no rate caps yet ([Signaling](signaling.md#l3-buffer-aware-priority-controller)).
+- [x] Run the controller every 1 s, with thresholds and factors in the run configuration ([Signaling](signaling.md#settings)).
+- [x] Apply priority changes through `TransportBackend.set_ue_control()` on FikoRE ([Message Reference](fikore-cosim-messages.md#set)).
+- [x] Measure background UE goodput and Jain's index over all UEs of the cell ([Results and Scoring](results-and-scoring.md#cell-kpis)).
+- [x] Use priority 1 for all UEs at baseline and derive the controller's baseline from the FikoRE scenario ([Signaling](signaling.md#baseline-priorities)).
+- [x] Sweep the priority factors on M04, M05 and M09 with the five 5 s catalogues; the needs-data factor is now 8 ([Signaling](signaling.md#factor-sweep)).
+- [ ] Test the controller with several video UEs per cell, where the stationary factor and a priority budget may matter.
+- [ ] Use `prefetched_next_videos_s` in the controller, or drop it.
 
 ## L4 Lookahead Capacity Oracle
 

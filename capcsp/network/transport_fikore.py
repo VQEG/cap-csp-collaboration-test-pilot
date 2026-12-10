@@ -284,7 +284,11 @@ class _BackgroundTcpDriver:
 
         self._next_flow_id = self.FIRST_FLOW_ID
         self._active: dict[str, tuple[Flow, list[float]]] = {}
-        self._retiring: list[Flow] = []
+        self._retiring: list[tuple[str, Flow]] = []
+        self.target_rates_mbps = dict(target_rates_mbps)
+        # Bytes received in order by the flows of a target that are gone, and TTIs with an active session
+        self._removed_flow_bytes_by_target: dict[str, int] = defaultdict(int)
+        self._active_ttis_by_target: dict[str, int] = defaultdict(int)
 
     def before_tick(self, tti: int) -> None:
         for target in self.stops_by_tti.get(tti, ()):
@@ -292,13 +296,13 @@ class _BackgroundTcpDriver:
             if entry is not None:
                 flow, _ = entry
                 flow.sender.app_cancel()
-                self._retiring.append(flow)
+                self._retiring.append((target, flow))
 
         for target in self.starts_by_tti.get(tti, ()):
             previous = self._active.pop(target, None)
             if previous is not None:
                 previous[0].sender.app_cancel()
-                self._retiring.append(previous[0])
+                self._retiring.append((target, previous[0]))
             flow_id = self._next_flow_id
             self._next_flow_id += 1
             external_ue = self.target_external_ues[target]
@@ -319,6 +323,7 @@ class _BackgroundTcpDriver:
             self._active[target] = (flow, [0.0])
 
         for target, (flow, credit) in self._active.items():
+            self._active_ttis_by_target[target] += 1
             sender = flow.sender
             if sender.app_available < self.max_send_buffer_bytes:
                 credit[0] += self.bytes_per_tti_by_target[target]
@@ -333,25 +338,77 @@ class _BackgroundTcpDriver:
                 credit[0] = min(credit[0], float(self.mss))
 
         if self._retiring:
-            remaining: list[Flow] = []
-            for flow in self._retiring:
+            remaining: list[tuple[str, Flow]] = []
+            for target, flow in self._retiring:
                 if flow.in_network == 0 and flow.acks_in_network == 0:
+                    self._removed_flow_bytes_by_target[target] += flow.receiver.rcv_nxt
                     self.runner.remove_flow(flow.sender.flow)
                     self.link.unregister_flow(flow.sender.flow)
                 else:
-                    remaining.append(flow)
+                    remaining.append((target, flow))
             self._retiring = remaining
+
+    def cumulative_counters(self) -> dict[str, tuple[int, int]]:
+        """Per target: bytes received in order by the background receiver, and active TTIs."""
+        delivered = dict(self._removed_flow_bytes_by_target)
+        for target, (flow, _) in self._active.items():
+            delivered[target] = delivered.get(target, 0) + flow.receiver.rcv_nxt
+        for target, flow in self._retiring:
+            delivered[target] = delivered.get(target, 0) + flow.receiver.rcv_nxt
+        return {
+            target: (delivered.get(target, 0), self._active_ttis_by_target.get(target, 0))
+            for target in self.target_external_ues
+        }
 
     def close(self) -> None:
         for flow, _ in self._active.values():
             flow.sender.app_cancel()
             self.runner.remove_flow(flow.sender.flow)
             self.link.unregister_flow(flow.sender.flow)
-        for flow in self._retiring:
+        for _, flow in self._retiring:
             self.runner.remove_flow(flow.sender.flow)
             self.link.unregister_flow(flow.sender.flow)
         self._active.clear()
         self._retiring.clear()
+
+
+class BackgroundUeTelemetrySampler:
+    """Goodput of the background UEs, one row per background UE every ``interval_s``.
+
+    The background UEs are not players, so their rates do not go into the shared state
+    table. The rows go to ``background-telemetry.jsonl`` and feed the cell KPIs, which show
+    what an L3 controller takes from the other UEs of the cell. Goodput is the bytes that the
+    background TCP receiver got in order; ``active_s`` is the time with a session attached.
+    """
+
+    def __init__(self, driver: _BackgroundTcpDriver, *, interval_s: float) -> None:
+        self.driver = driver
+        self.interval_ttis = max(1, round(interval_s * 1000))
+        self._last_tti = 0
+        self._baseline: dict[str, tuple[int, int]] = {}
+        self.rows: list[dict[str, Any]] = []
+
+    def poll(self, tti: int, *, force: bool = False) -> None:
+        if tti < self._last_tti + self.interval_ttis and not (force and tti > self._last_tti):
+            return
+        elapsed_s = (tti - self._last_tti) / 1000.0
+        self._last_tti = tti
+        for target, (delivered_bytes, active_ttis) in sorted(self.driver.cumulative_counters().items()):
+            base_bytes, base_ttis = self._baseline.get(target, (0, 0))
+            self._baseline[target] = (delivered_bytes, active_ttis)
+            interval_bytes = delivered_bytes - base_bytes
+            self.rows.append(
+                {
+                    "time_s": tti / 1000.0,
+                    "background_ue": target.removeprefix("ue/"),
+                    "external_ue_id": self.driver.target_external_ues[target],
+                    "interval_s": elapsed_s,
+                    "active_s": (active_ttis - base_ttis) / 1000.0,
+                    "delivered_bytes": interval_bytes,
+                    "throughput_mbps": interval_bytes * 8 / elapsed_s / 1e6 if elapsed_s > 0 else None,
+                    "target_rate_mbps": self.driver.target_rates_mbps[target],
+                }
+            )
 
 
 @dataclass(frozen=True)
@@ -486,6 +543,10 @@ class TransportFikoreBackend(TransportBackend):
         self.work_dir = Path(tempfile.mkdtemp(prefix="capcsp-fikore-"))
         self.output_dir = output_dir
         self._bg_tcp_driver: _BackgroundTcpDriver | None = None
+        self.background_telemetry: BackgroundUeTelemetrySampler | None = None
+        self.scenario_priority_by_ue: dict[int, float] = {}
+        """Scheduler priority that the FikoRE scenario gives each study UE; empty for loopback"""
+        self.scenario_background_priority_by_group: dict[str, float] = {}
         horizon_ttis = round(duration_s * 1000)
         scheduled_timeline: list[ScheduledSet] = []
         bg_target_rates: dict[str, float] = {}
@@ -535,6 +596,16 @@ class TransportFikoreBackend(TransportBackend):
                 )
             study_group = study_groups[0]
             all_scenario_groups = set(scenario.ue_ids())
+
+            def scenario_priority(group: str) -> float:
+                override = config.fikore_ue_overrides.get(group, {}).get("priority")
+                value = override if override is not None else scenario.get_ue(group, "priority")
+                return float(value) if value is not None else 1.0
+
+            self.scenario_priority_by_ue = {ue_id: scenario_priority(study_group) for ue_id in ue_ids}
+            self.scenario_background_priority_by_group = {
+                group: scenario_priority(group) for group in scenario.ue_ids() if group != study_group
+            }
             for bg_group in effective_bg_iperf:
                 if bg_group == study_group:
                     raise ValueError(
@@ -684,6 +755,9 @@ class TransportFikoreBackend(TransportBackend):
                 scheduled=scheduled_timeline,
                 rwnd_bytes=config.receive_window_bytes,
             )
+            self.background_telemetry = BackgroundUeTelemetrySampler(
+                self._bg_tcp_driver, interval_s=config.csp_telemetry_interval_s
+            )
         self.csp_telemetry = self.telemetry_sampler(
             ue_ids, interval_s=config.csp_telemetry_interval_s
         )
@@ -723,6 +797,8 @@ class TransportFikoreBackend(TransportBackend):
 
         is_final = horizon is not None and self.runner.clock.tti >= horizon
         self._final_emitted = is_final
+        if self.background_telemetry is not None:
+            self.background_telemetry.poll(self.runner.clock.tti, force=is_final)
         return NetworkStep(time_s=now_s, events=events, is_final=is_final)
 
     def accounting(self) -> dict[str, Any] | None:

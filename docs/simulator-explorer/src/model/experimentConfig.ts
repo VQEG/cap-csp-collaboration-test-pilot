@@ -13,6 +13,7 @@ import { BEHAVIOR_MIXES, BEHAVIOR_PARAMETERS, PLAYER_BEHAVIORS, behaviorOfUe, ty
 import {
   CONSTANT_RATE_CANCELLATION_TAIL_BYTES,
   CONSTANT_RATE_SYNTHETIC_DELAY_MS,
+  bufferAwarePrioritySettingsError,
   constantRateDownlinkMbps,
   signalingLevelNumber,
   usesConstantRateBackend,
@@ -263,7 +264,10 @@ function experimentConfig(settings: ExplorerSettings, shape: ExperimentShape, id
   if (Math.max(...levels) >= 1 && planRate !== null) {
     config.plan_downlink_mbps_by_ue = Object.fromEntries(shape.ueIdsWithPlanRate.map((ueId) => [String(ueId), planRate]));
   }
-  if (Math.max(...levels) >= 3) config.csp_controller = settings.dummyCspControllerEnabled ? "dummy" : null;
+  if (Math.max(...levels) >= 3) {
+    config.csp_controller = settings.cspController === "none" ? null : settings.cspController;
+    if (settings.cspController === "buffer_aware_priority") config.csp_controller_settings = { ...settings.cspControllerSettings };
+  }
   config.duration_s = runDurationSeconds(settings, shape.conditionId);
   config.timingDefaults = {
     playbackTiming: { mode: "causal-simple", slotPreparationS: 0.01, appendDurationS: 0.005, startupDelayS: 0.005, observationIntervalS: 0.05 },
@@ -343,6 +347,11 @@ export function configValidationError(settings: ExplorerSettings): string | null
   if (settings.networkBackend !== "mock" && settings.swipeModel === "sequence") {
     const times = parseSwipeTimes(settings.swipeTimesS);
     if (typeof times === "string") return times;
+  }
+  const levels = settings.configOutputKind === "grid" ? effectiveGridAxes(settings).signalingLevels : [settings.signalingLevel];
+  if (settings.cspController === "buffer_aware_priority" && Math.max(...levels.map(signalingLevelNumber)) >= 3) {
+    const controllerErr = bufferAwarePrioritySettingsError(settings.cspControllerSettings);
+    if (controllerErr) return controllerErr;
   }
   return null;
 }

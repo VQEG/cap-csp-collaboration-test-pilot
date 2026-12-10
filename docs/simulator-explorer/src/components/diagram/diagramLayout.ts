@@ -94,7 +94,7 @@ export const EDGE_GEOMETRY: Record<DiagramEdgeId, DiagramEdgeGeometry> = {
     path: "M1090,698 C1060,640 860,670 830,598",
     color: "oracleOrLog",
     dashed: true,
-    label: "proposal → csp-control.jsonl",
+    label: "decision → csp-control.jsonl",
     labelX: 1000,
     labelY: 632,
     glossaryTerm: "csp-control.jsonl",

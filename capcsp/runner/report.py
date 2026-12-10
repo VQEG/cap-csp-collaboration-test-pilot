@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from capcsp.runner.cell_kpis import collect_cell_kpis
 from capcsp.runner.kpis import collect_cell_fairness, collect_kpis, collect_video_scores
 
 # Columns of the KPI table: (key, heading, format)
@@ -40,6 +41,22 @@ FAIRNESS_COLUMNS = (
     ("hossfeld_sfv_nt_mos", "Hoßfeld F (SFV NT)", "{:.3f}"),
     ("jain_goodput_mbps", "Jain J (Goodput)", "{:.3f}"),
     ("jain_throughput_mbps", "Jain J (Throughput)", "{:.3f}"),
+)
+
+
+# Columns of the cell KPI table: (key, heading, format)
+CELL_COLUMNS = (
+    ("run_id", "Run", "{}"),
+    ("signaling_level", "Level", "{}"),
+    ("csp_controller", "Controller", "{}"),
+    ("video_goodput_mean_mbps", "Video goodput (Mbit/s)", "{:.2f}"),
+    ("background_ue_count", "BG UEs", "{}"),
+    ("background_goodput_mean_mbps", "BG goodput (Mbit/s)", "{:.2f}"),
+    ("background_target_attainment_ratio", "BG of target", "{:.1%}"),
+    ("jain_all_ue_goodput", "Jain J (all UEs)", "{:.3f}"),
+    ("l3_control_changes", "L3 changes", "{}"),
+    ("l3_needs_data_s", "Boosted (s)", "{:.1f}"),
+    ("l3_stationary_s", "Lowered (s)", "{:.1f}"),
 )
 
 
@@ -158,6 +175,16 @@ def write_report(run_dirs: list[Path], path: Path) -> None:
         "score range of 4, where 1 means that all UEs have the same score. "
         "Jain J is the Jain index of the goodput or throughput of the UEs, where 1 means equal rates and "
         "1 / UEs means that one UE gets everything.",
+        "",
+    ]
+    lines += ["## Background UEs and L3 Control", ""]
+    lines += _table(CELL_COLUMNS, [collect_cell_kpis(run_dir) for run_dir in run_dirs])
+    lines += [
+        "",
+        "BG goodput is the bytes of all background UEs divided by their summed time with a session attached; "
+        "BG of target divides it by their target rate. Jain J (all UEs) is Jain's index over the goodput of the "
+        "video and the background UEs, unlike the fairness table above, which covers the video UEs only. Boosted and Lowered are the seconds that the video UEs spent with a raised "
+        "or lowered L3 priority, summed over UEs.",
         "",
     ]
     video_scores = [row for run_dir in run_dirs for row in collect_video_scores(run_dir)]
