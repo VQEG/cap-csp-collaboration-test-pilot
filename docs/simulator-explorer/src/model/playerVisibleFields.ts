@@ -38,7 +38,7 @@ export function computePlayerVisibleFields(settings: ExplorerSettings): PlayerVi
       minimumLevel: 2,
       exampleValue: hasTelemetrySource ? Math.round((bandMidpoint(condition.lossPercentBand) / 100) * 10000) / 10000 : null,
     },
-    { field: "congestion_rate", source: "telemetry sample: ce_rate (ECN; L4S is off)", minimumLevel: 2, exampleValue: null },
+    { field: "congestion_rate", source: "telemetry sample: ce_rate (0 with marking off and received packets; null without packets)", minimumLevel: 2, exampleValue: null },
   ];
 
   return rows.map((row) => {

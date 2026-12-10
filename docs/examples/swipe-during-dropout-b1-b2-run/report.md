@@ -1,5 +1,7 @@
 # Experiment Report
 
+This report belongs to the [saved November 2026 snapshot](README.md). Its figures and model versions describe that run.
+
 ## Runs
 
 - `swipe-during-dropout-b1-b2`: backend `transport_fikore`, 20 s simulated in 3.272 s, 2 UEs, status completed, bytes conserved
@@ -11,16 +13,14 @@
 | swipe-during-dropout-b1-b2 | 0 | simple | 0.270 | 0.510 | 0 | 0.000 | 1 | 631 | 5.0% | 3.71 | 4.15 | 4.32 | 504 | 95.1% | 4.23 | 0.53 | 0.42 | 84.0 |
 | swipe-during-dropout-b1-b2 | 1 | preload | 0.310 | 0.020 | 1 | 1.980 | 1 | 600 | 26.6% | 3.10 | 3.62 | 3.92 | 254 | 73.9% | 4.05 | 0.53 | 0.44 | 89.8 |
 
-Swipe delay is the mean time from a swipe to playback of the next video. Wasted is the share of delivered bytes that were never played. Goodput is the bytes delivered to the player divided by the time with at least one download open. Throughput (network-layer, including retransmissions) and RTT are network-side diagnostics: means over the CSP telemetry samples (1 s each by default) that overlap a time with a download open, so idle time inside a sample lowers the throughput. O46, O35 and O23 are the means of the P.1203 scores per video, weighted by played duration. Bitrate is the mean bitrate of the played media, weighted by played duration. Prefetch eff. is one minus the bytes wasted by swipes divided by the delivered bytes. SFV NT MOS is the swipe-delay QoE score of Nguyen and Tran, which only counts delays after a swipe in the middle of a video.
-
+KPI definitions are in [Results and Scoring](../../results-and-scoring.md#kpi-table). The wasted fraction uses delivered media bytes as its denominator.
 ## Cell Fairness
 
 | Run | UEs | Hoßfeld F (O46) | Hoßfeld F (SFV NT) | Jain J (Goodput) | Jain J (Throughput) |
 |---|---|---|---|---|---|
 | swipe-during-dropout-b1-b2 | 2 | 0.848 | 0.957 | 1.000 | 1.000 |
 
-Hoßfeld F is one minus twice the population standard deviation of the UE scores, divided by the score range of 4, where 1 means that all UEs have the same score. Jain J is the Jain index of the goodput or throughput of the UEs, where 1 means equal rates and 1 / UEs means that one UE gets everything.
-
+Fairness formulas are defined in [Cell Fairness](../../results-and-scoring.md#cell-fairness).
 ## P.1203 Scores per Video
 
 | Run | UE | Video | Watched (s) | O46 | O35 | O23 |
@@ -31,7 +31,7 @@ Hoßfeld F is one minus twice the population standard deviation of the UE scores
 | swipe-during-dropout-b1-b2 | 1 | v2 | 4.0 | 2.32 | 3.47 | 2.71 |
 | swipe-during-dropout-b1-b2 | 1 | v3 | 6.0 | 3.60 | 3.80 | 4.58 |
 
-Videos with less than half a second of played media have no score. P.1203 is only valid for media of 1 minute or longer; shorter videos are scored anyway.
+Scoring assumptions and short-video limits are described in [QoE Estimation Models](../../results-and-scoring.md#qoe-estimation-models).
 
 ## Quality Models
 

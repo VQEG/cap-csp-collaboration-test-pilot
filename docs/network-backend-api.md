@@ -93,7 +93,7 @@ class ControllableNetworkBackend(NetworkBackend, Protocol):
 
 The player process never calls `set_ue_control`. At L3 and above, a `CSPController` in the harness may call it through `FikoreControlAdapter`; see [Collaboration Runtime](collaboration.md).
 
-`NetworkEvent` is an internal Python union. Each backend creates these events from its native feedback: `TransportBackend` builds them from `FikoreLink` arrivals, HTTP workers wrap measured socket reads, and synthetic backends compute numerical progress.
+`NetworkEvent` is an internal Python union. `TransportBackend` builds download events from Link arrivals. The mock and constant-rate backends compute byte progress directly.
 
 `NetworkTelemetryReceived` is the sample type of a backend's CSP telemetry. It never appears in a `NetworkStep`; the harness rejects a step that contains one. A backend exposes its telemetry beside the byte path, as an optional `csp_telemetry` attribute:
 
@@ -104,7 +104,7 @@ class CspTelemetrySource(Protocol):
 
 The harness calls `poll()` after every `advance()` and `poll(force=True)` after the final one. The source returns the samples due at the current backend time and nothing otherwise. `TransportFikoreBackend` uses FikoRE's `NetworkTelemetrySampler`, which reads cumulative per-UE counters from the link (`FikoreLink` state snapshots or the loopback queue) every `csp_telemetry_interval_s` (1 s by default) and takes RTT and retransmitted bytes from the transport. A backend without a source, such as `mock` or `constant_rate`, writes no CSP telemetry.
 
-`ControllableNetworkBackend` reserves the L3 control interface. Baseline levels L0, L1, L2, and L4 do not require it. For `TransportBackend` over FikoRE it maps straight onto the control protocol: `priority` becomes an absolute scheduler priority that replaces the configured value, and `rmax_mbps` a token-bucket cap where `0` removes the cap and `None` leaves it unchanged. `ConstantRateBackend` uses the same `rmax_mbps` semantics as a cap on the UE's configured rate, and records `priority` without effect, because its UEs do not share capacity.
+`ControllableNetworkBackend` defines the optional network control interface. Configured baseline controls use it before the first step at any signaling level. A configured controller can use it at L3 and above. For `TransportBackend` over FikoRE it maps straight onto the control protocol: `priority` becomes an absolute scheduler priority that replaces the configured value, and `rmax_mbps` a token-bucket cap where `0` removes the cap and `None` leaves it unchanged. `ConstantRateBackend` uses the same `rmax_mbps` semantics as a cap on the UE's configured rate, and records `priority` without effect, because its UEs do not share capacity.
 
 ## Common Semantics
 
@@ -128,7 +128,7 @@ Cancelling an in-flight request stops packet generation for that object. Packets
 
 Bytes delivered to the application but never displayed count as application waste. Retransmitted or dropped packets count as network-layer overhead and are tracked separately.
 
-In real HTTP runs, the client measures bytes delivered to the application layer before terminating the stream. Because post-close radio bytes cannot be attributed without lower-layer packet tracing, HTTP cancellation waste represents a lower bound.
+The planned real-HTTP path would measure bytes delivered to the application before stream termination. Attributing radio bytes after close would require lower-layer tracing.
 
 ## Backend Implementations
 
@@ -138,9 +138,9 @@ Each backend has a fixed name. Experiment configurations select the backend by t
 - `constant_rate`: `ConstantRateBackend`, a deterministic dedicated rate per UE, described below.
 - `trace`: `TraceBackend`, still to be implemented.
 - `transport_fikore`: `TransportBackend` from the FikoRE submodule over `FikoreLink`. The same class over the deterministic `LoopbackLink` is used only in tests.
-- `http`: `HttpBackend`, which issues HTTP requests through FikoRE in real-time emulation and records the bytes actually delivered to the application.
+- `http`: planned real-HTTP validation through FikoRE in emulated mode.
 
-`HttpBackend` defines an interface contract. The reference validator implements the client inside the extended multi-video dash.js player, bridging request events and telemetry back to the harness.
+The runner accepts only `mock`, `constant_rate` and `transport_fikore`. SFV has its own standalone transports, but those are not additional pilot backends.
 
 ### Constant-Rate Backend
 
@@ -158,16 +158,25 @@ Unknown UEs, duplicate request IDs per UE, non-positive sizes, submissions after
 
 ## Transport Models
 
-Implemented: `TransportBackend` implements `NetworkBackend` on top of a Link that accepts segments at a TTI and returns terminal arrivals by a TTI. The transport model and Link are independent axes:
+`TransportBackend` implements `NetworkBackend` on top of a Link. The Link accepts segments at a TTI and returns terminal arrivals by a TTI.
 
-- TCP controllers: Reno, CUBIC and externally bound Prague.
-- Diagnostic transport: ideal fixed window with immediate outcome recovery.
-- Links: `FikoreLink` and deterministic `LoopbackLink`.
-- Runner-level traffic: open-loop UDP, not currently exposed through `TransportBackend`.
+The pilot's `transport_fikore` settings select:
 
-The implementation lives under [`5g-network-emulator/transport/`](../5g-network-emulator/transport/). TCP uses an HTTP/1.1-style persistent pool by default: sequential objects reuse idle per-UE connections and keep their cwnd and RTT state, while concurrent objects open additional connections. `tcp_connection_mode="fresh"` keeps the one-flow-per-object baseline, and `max_idle_tcp_connections_per_ue` bounds the idle pool. Cancellation retires only the affected connection after its accounting tail drains.
+- `transport`: `tcp` by default, or `ideal` for a diagnostic fixed-window transport
+- `congestion_control`: `cubic` by default, or `reno`
+- `receive_window_bytes`: 131072 by default
+- `tcp_connection_mode`: `persistent` by default, `multiplexed` or `fresh`
+- `max_idle_tcp_connections_per_ue`: 6 by default
+- `ack_over_link`: `false` by default; `true` sends ACKs through the Link's uplink
+- `step_ms`: 10 by default
 
-Current limitations include no HTTP/2-style multiplexing on one connection and no modelled handshake, FIN, Nagle, window scaling, PRR or RACK/TLP. See the submodule's [`LIMITATIONS.md`](../5g-network-emulator/transport/docs/LIMITATIONS.md).
+`persistent` reuses idle TCP connections per UE. Concurrent objects use separate connections. `fresh` creates one connection per object. Cancelling an object retires its connection after the data and ACK tails drain.
+
+`multiplexed` shares one TCP connection per UE using RFC 9218 stream priorities. Stream cancellation discards unsent data while retaining the connection. This models HTTP/2-style sharing. It does not model QUIC's independent per-stream loss recovery.
+
+The generic FikoRE transport package also supports externally bound Prague and Runner-level UDP. The pilot configuration exposes neither. Its Link is normally `FikoreLink`; `link: "loopback"` selects the deterministic test Link.
+
+See the submodule's [limitations](../5g-network-emulator/transport/docs/LIMITATIONS.md) for transport fidelity. Connection handshakes, FIN/RST exchanges, Nagle and PRR remain outside the model. CUBIC includes RACK-TLP and HyStart++.
 
 ## Latency Decomposition
 
@@ -177,11 +186,17 @@ The architecture separates three latency components:
 - **Core-network latency**: transport delay outside the radio access network.
 - **Radio latency**: queueing delay, MAC scheduling, radio transmission, and HARQ retransmissions in FikoRE.
 
-The constant-rate backend injects the configured non-radio delay directly: it holds back the first byte of every request by `synthetic_delay_ms`. The trace backend will do the same. The planned common harness may hold an object until `ready_at_s = requested_at_s + synthetic_delay_ms / 1000` before submitting it to `TransportBackend`. The current SFV/FikoRE validator does not add this synthetic hold; FikoRE applies the template's configured backhaul and radio latency. The real-HTTP backend measures live end-to-end latency directly.
+`constant_rate` holds each request until `requested_at_s + synthetic_delay_ms / 1000`. The default delay is listed in [Constant-Rate Backend Configuration](experiments.md#constant-rate-backend).
+
+`transport_fikore` takes its delay from the scenario. `backhaul_d` and `backhaul_d_var` set backhaul delay and variation. Parametric cells expose them as `backhaul_delay_ms` and `backhaul_jitter_ms`. Radio queueing, scheduling and HARQ add further delay.
+
+With `ack_over_link: false`, ACKs return through the transport model after a fixed 1 ms. With `true`, they cross the FikoRE uplink. The model omits the HTTP request exchange.
+
+`synthetic_delay_ms` is not a `transport_fikore` setting. Passing it in that backend's `network` object raises an unknown-setting error.
 
 ## Real-HTTP Validation Architecture
 
-The live validation path executes end-to-end:
+The planned live validation path is:
 
 ```text
 dash.js in UE network namespace
@@ -191,6 +206,4 @@ dash.js in UE network namespace
   -> HTTP origin server
 ```
 
-The origin serves segment payloads matching byte sizes from the content file (using synthetic payloads or real encoded media). FikoRE schedules, shapes, delays, and drops packets in real time.
-
-The multi-video dash.js player runs this pipeline, providing empirical validation of TCP slow start, connection reuse, and transport multiplexing against offline simulation models.
+This integration still needs an origin server, browser traffic routing and output collection. It would compare the offline transport model with real connection reuse, slow start and multiplexing. FikoRE supports real-time emulation, and SFV has a browser player, but the pilot does not yet join them into this path.

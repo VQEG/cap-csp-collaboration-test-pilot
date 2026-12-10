@@ -13,12 +13,12 @@ The harness runs this tick after each `NetworkBackend.advance()`. The [architect
 1. Validate the step's download events.
 2. Poll the backend's CSP telemetry source. A sample is due every `csp_telemetry_interval_s` (1 s by default), and once more on the final step to close the last interval. Each sample is mapped to `CspFields`, written to the table and appended to `telemetry.jsonl`.
 3. Build the `collaboration` snapshot from `read_csp_fields`, which applies the signaling filter.
-4. Send the step with the snapshot to the player. The player passes the CSP fields of each UE to its SFV controller when they change. B1 and B2 do not use them in decisions yet.
+4. Send the step with the snapshot to the player. The player passes the CSP fields of each UE to its SFV controller when they change. B1 and B2 use the plan rate at their next decision. They do not yet use the live L2 fields; see [Signaling Levels](signaling.md#signaling-levels).
 5. Send `cap_reports` and write each returned report to the table. The player returns a report for a UE only when one is due, so the reply is often empty.
 6. At L3 and above with a `csp_controller`, run the controller. The dummy controller logs proposals to `csp-control.jsonl` and never applies them. The buffer-aware priority controller evaluates once per `control_interval_s`, applies priority changes through the control adapter and logs them.
 7. If the step is not final, apply the player's submit and cancel actions to the backend.
 
-Steps 2 to 6 run in `run_collaboration_tick` (`capcsp/collaboration/runtime.py`). Step 7 runs in `bridge.run_sessions`, before the next `advance()`.
+Step 2 runs in `capcsp/player/bridge.py`. Steps 3 to 6 run in `run_collaboration_tick` (`capcsp/collaboration/runtime.py`). Step 7 runs in `bridge.run_sessions`, before the next `advance()`.
 
 ## The `collaboration` Snapshot
 
@@ -66,29 +66,27 @@ At L0, `csp_by_ue` is empty. The messages between the harness and the player are
 
 ## Output Files
 
-- `shared-state.jsonl`: every run. One row each time a UE's CSP fields or CAP report change. The row format is in [Signaling and Shared State](signaling.md#reference-implementation).
-- `telemetry.jsonl`: one row per UE and CSP telemetry sample. It is empty on `mock` and `constant_rate`.
-- `network-steps.jsonl`: the steps sent to the player, with download events and the `collaboration` snapshot.
-- `csp-control.jsonl`: only at L3 and above with a `csp_controller`.
-- `background-telemetry.jsonl`: FikoRE runs with background UEs. One row per background UE and interval with its goodput, which the [cell KPIs](results-and-scoring.md#cell-kpis) use.
+The file inventory is in [Run Output](results-and-scoring.md#run-output).
 
 Each `csp-control.jsonl` row has:
 
-- `record_type`: `"control_proposal"`, or `"control_applied"` for a change that was applied
+- `record_type`: `"control_proposal"` for the dummy controller or `"control_applied"` for the buffer-aware priority controller
 - `time_s`, `ue_id`, `signaling_level`
 - `baseline` and `proposed`, each with `priority` and `max_downlink_mbps`
-- `applied`: always `false` for the dummy controller, always `true` for the buffer-aware priority controller, which logs only changes
-- `reason`, for example `dummy_stall_boost` or `low_buffer_with_open_requests`
-- for the buffer-aware priority controller also `demand_state`, `previous_demand_state` and the `cap_report` the change is based on
+- `applied`: `false` for the dummy controller and `true` for the buffer-aware priority controller
+- `reason`: why the controller chose the proposal or state
+- For the buffer-aware priority controller, `demand_state`, `previous_demand_state` and the `cap_report` it used
 
-The run manifest names the two log files (`shared_state_log`, `csp_control_log`, or `null`) and records `clock_mode` and `cap_application` (`"sfv"`).
+The buffer-aware controller logs a state change after calling the adapter. On `mock`, the adapter does nothing even though the row says `applied: true`. On `constant_rate`, priority is recorded without changing byte delivery. Interpret these rows with the backend's control capabilities in mind.
+
+The manifest records the collaboration log paths, `clock_mode` and `cap_application`. It also records the baseline priorities. See [Baseline Priorities](signaling.md#baseline-priorities).
 
 ## Configuration
 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `signaling_level` | `L0` | Signaling level, see [Signaling and Shared State](signaling.md) |
-| `plan_downlink_mbps_by_ue` | omitted | Plan rate per UE ID. From L1, it is in the table from t = 0 |
+| `plan_downlink_mbps_by_ue` | omitted | Explicit plan rate per UE ID; see [Signaling Levels](signaling.md#signaling-levels) for the static-cap fallback |
 | `csp_controller` | omitted | `"dummy"` or `"buffer_aware_priority"`, run at L3 and above |
 | `csp_controller_settings` | omitted | Thresholds and factors of `"buffer_aware_priority"`, see [Settings](signaling.md#settings) |
 | `csp_baseline_control_by_ue` | omitted | Baseline `priority` and `max_downlink_mbps` per UE ID, applied before the first step at every level |

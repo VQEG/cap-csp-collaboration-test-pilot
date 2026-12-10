@@ -1,172 +1,99 @@
 # Player API
 
-The player architecture decouples execution mechanics from adaptation heuristics. The player engine manages playback timers, buffer queues, user swipes, request lifecycles, and event timing. The adaptation policy decides which segments to download or cancel.
+The pilot runs the JavaScript SFV engine from the pinned `sfv-reference-implementation` submodule. The engine manages playback, buffers, swipes and requests. An SFV rule decides which resources to fetch, append or cancel.
 
 ## Policy Contract
 
-The adaptation policy is a pure, deterministic function mapping an `Observation` to an `Action`. It does not access system timers, open network sockets, or communicate directly with backends.
+Rules implement the JavaScript interface used by [`SFVAbrController`](../sfv-reference-implementation/src/core/SFVAbrController.js):
 
-```python
-from dataclasses import dataclass
-from typing import Literal, Protocol
+- `reset(config, seed)` resets rule state.
+- `onObservationBatch(events, context)` receives events before a decision.
+- `getSwitchRequest(context)` returns `{ rule, reason, actions }`.
+- `getState()` and `setState(state)` save and restore rule state.
 
-SignalingLevel = Literal["L0", "L1", "L2", "L3", "L4"]
+Rules can keep state. Both baseline rules keep a throughput estimator.
 
+[`SFVRulesContext`](../sfv-reference-implementation/src/core/SFVRulesContext.js) exposes the current time, session, playlist, playback state, media catalogue, cached resources and in-flight requests. It also exposes network, user and playback histories. `getCspFields()` returns the latest filtered CSP snapshot.
 
-@dataclass(frozen=True)
-class SegmentDescriptor:
-    video_id: str
-    segment_index: int
-    duration_s: float
-    bytes_by_quality: dict[str, int]
-
-
-@dataclass(frozen=True)
-class VideoState:
-    video_id: str
-    playhead_s: float
-    playable_buffer_s: float
-    is_stalled: bool
-    segments: list[SegmentDescriptor]
-
-
-@dataclass(frozen=True)
-class RequestState:
-    request_id: str
-    video_id: str
-    segment_index: int
-    quality_id: str
-    bytes_total: int
-    bytes_delivered: int
-    requested_at_s: float
-    first_byte_at_s: float | None
-
-
-@dataclass(frozen=True)
-class DownloadHistory:
-    request_id: str
-    video_id: str
-    segment_index: int
-    quality_id: str
-    bytes_total: int
-    requested_at_s: float
-    first_byte_at_s: float
-    completed_at_s: float
-
-
-@dataclass(frozen=True)
-class CspFields:
-    updated_at_s: float
-    plan_downlink_mbps: float | None
-    achieved_throughput_mbps: float | None
-    rtt_ms: float | None
-    loss_rate: float | None
-    congestion_rate: float | None
-
-
-@dataclass(frozen=True)
-class CapacityPoint:
-    start_s: float
-    capacity_mbps: float
-
-
-@dataclass(frozen=True)
-class CapacityTrace:
-    points: list[CapacityPoint]
-
-
-@dataclass(frozen=True)
-class Observation:
-    session_time_s: float
-    current_video: VideoState
-    upcoming_videos: list[VideoState]
-    active_requests: list[RequestState]
-    download_history: list[DownloadHistory]
-    swipe_history_s: list[float]
-    csp_fields: CspFields | None
-    oracle_capacity_trace: CapacityTrace | None
-
-
-@dataclass(frozen=True)
-class SegmentRequest:
-    video_id: str
-    segment_index: int
-    quality_id: str
-
-
-@dataclass(frozen=True)
-class Action:
-    segment_requests: list[SegmentRequest]
-    cancel_request_ids: list[str]
-
-
-class Policy(Protocol):
-    def decide(self, observation: Observation) -> Action: ...
-```
-
-The harness exports versioned JSON schemas for `Observation` and `Action`, allowing external implementations (e.g., JavaScript, Kotlin, or C++) to interface with the harness.
-
->[!NOTE]
-> Michi's group may add further inputs here, for example previous swipes (user behavior).
+The pilot does not export Python `Observation` or `Action` schemas. The Python–Node boundary carries opaque byte requests and download events. See the SFV [co-simulation protocol](../sfv-reference-implementation/docs/CO_SIMULATION.md) and the pilot [Network Backend API](network-backend-api.md).
 
 ## Decision Triggers
 
-The player engine evaluates policy decisions when the following events occur:
+The SFV engine queues observations and evaluates a rule when an observation requests a decision. Triggers include:
 
-- Session start or transition to a new video
-- User swipe or playback completion of current video
-- Segment download completion or cancellation
-- Playback stall start or recovery
-- Arrival of updated CSP telemetry (in the offline harness, mapped from `network_step.collaboration` into `Observation.csp_fields`; policy use is not implemented yet)
+- Session start and video activation
+- User swipes and video completion
+- Request completion, cancellation and other request lifecycle events
+- Playback start, stall start and recovery
+- Playback crossing a media segment boundary
+- Request progress when `config.scheduling.requestProgress` is enabled
 
-The policy is not evaluated on raw clock ticks. If multiple events occur within a single simulation step, the engine applies all state updates and invokes the policy once.
+`requestProgress` defaults to `false`. A changed CSP snapshot is stored by `applyCspUpdate()` with `triggerDecision: false`. The rule reads it at the next decision.
+
+The co-simulation adapter processes all UEs at the same backend timestamp. It applies playback progress, download events and swipes before evaluating pending decisions. Appending cached media can cause another decision in the same step. A clock tick alone does not trigger a rule.
 
 ## Action Validation
 
-The engine validates policy actions before forwarding them to the network backend:
+SFV actions use `actionType`:
 
-- Requested videos, segments, and quality levels must exist in the observation.
-- The engine assigns unique request IDs and retrieves `bytes_total` from the content registry.
-- Completed segments cannot be requested again.
-- At most one active request is allowed per segment.
-- Quality upgrades or downgrades cancel existing requests before initiating replacements.
-- Cancellations execute before new requests in the same action batch.
-- Active and completed preloaded segments count against the prefetch budget.
+- `FETCH_MANIFEST`
+- `FETCH_INIT`
+- `FETCH_MEDIA`
+- `APPEND`
+- `ABORT`
 
-Malformed actions halt the simulation with a validation error rather than silently modifying inputs.
+[`SFVActionValidator`](../sfv-reference-implementation/src/core/SFVActionValidator.js) checks that manifests are in a fetchable state, appended resources are cached, and aborted requests are queued or active. It rejects duplicate fetches within a batch and resources already cached or in flight. Abort actions are dispatched before other actions.
+
+The request manager assigns request IDs and resolves resources against the media catalogue. It enforces `config.scheduling.maxConcurrentRequests`. The default is unlimited concurrency. The pilot examples usually set a limit per session.
+
+A rejected action raises an error and records `SFV_ACTION_REJECTED` in the observation log. The Python bridge separately validates request identities, byte sizes and cumulative delivery counters.
 
 ## Concurrency and Multi-Video Requests
 
-A single action can emit multiple segment requests across different upcoming videos. Requests transfer concurrently over the network backend. Object completion order is not guaranteed to match request order.
+One rule decision can request resources from several videos. The request manager queues them up to the session's concurrency limit. Requests handed to the network backend can transfer concurrently. They may finish in a different order from submission.
 
 ## Swipes and Buffer Invalidation
 
-When a user swipes, the engine switches active video context immediately:
+Swipes come from session-relative `config.swipeTimesS` or a `config.userModel`. A session must not set both. See [Experiment Grid](experiments.md#experiment-grid) for the seeded user model used by the grids.
 
-1. Active requests for the abandoned video are cancelled in the current simulation step.
-2. Active requests for subsequent upcoming videos remain active.
-3. Delivered bytes for the abandoned video that were never played are logged as application waste.
-4. The engine invokes the policy to schedule downloads for the newly active video.
+A swipe advances to the next playlist item. Reaching the end of a video alone does not advance the playlist.
+
+On a swipe, the engine:
+
+- Saves the departing video's playback state.
+- Releases its cached resources.
+- Cancels its queued and active playback requests when `config.scheduling.swipeCancellation` is `true`, the default.
+- Activates the next video and triggers a rule decision.
+
+Requests and cached resources for later videos remain available. Byte classification is defined in [Results and Scoring](results-and-scoring.md#byte-attribution-and-waste-classification). The wait for the next video's first frame is its initial loading delay. Stalls after that first frame are recorded separately.
 
 ## Prefetching Terminology
 
-- `segments_per_video` (SPV): total number of segments composing a single video (e.g., a 15 s video with 5 s segments has SPV = 3).
-- `max_preload_segments` (MPS): aggregate segment budget allowed for preloading ahead of the playhead across all upcoming videos.
-- `preload_segments_per_video` (PSPV): segment download limit per future video before advancing to the next queued video.
+- **Segments per video (SPV)**: the number of segments in a video. This depends on the catalogue and is not a pilot configuration key.
+- **Max preloaded segments (MPS)**: `rule_config.max_preload_segments`, the total media segment budget for future videos.
+- **Preload segments per video (PSPV)**: `rule_config.preload_segments_per_video`, the media segment budget for each future video.
 
-For example, `MPS = 6` with `PSPV = 3` preloads three segments each for the next two videos. `MPS = 6` with `PSPV = 1` preloads the initial segment for each of the next six videos.
+Cached and in-flight media segments of future videos count against these budgets. Manifests and initialization resources do not count as media segments.
+
+For example, MPS 6 with PSPV 3 can preload three segments of each of the next two videos. With PSPV 1, the same budget can preload the first segment of each of the next six videos.
 
 ## Baseline Policies
 
-- **B1 (Current video only)**: downloads segments only for the active video and issues no prefetch requests.
-- **B2 (Multi-video prefetch)**: distributes download requests across active and upcoming videos up to configured MPS and PSPV limits.
+The `player_behavior` of a session selects its rule:
 
-Michi's group owns the exact B1 and B2 rules and their parameters (MPS, PSPV, start and re-evaluation of preloading, bandwidth estimation, quality choice). The [open points](decision-status-and-todos.md#player-and-video-definitions) are tracked separately.
+- `simple` selects **B1**, [`SFVCurrentVideoRule`](../sfv-reference-implementation/src/rules/SFVCurrentVideoRule.js). It loads the current manifest and initialization resource. It requests segments ahead of the playhead up to `rule_config.activeBufferTargetSegments`, which defaults to 2. It fetches no future videos.
+- `preload` selects **B2**, [`SFVMultiVideoPrefetchRule`](../sfv-reference-implementation/src/rules/SFVMultiVideoPrefetchRule.js). It performs the B1 actions, then preloads future videos within MPS and PSPV. The SFV defaults are MPS 6 and PSPV 2. Many pilot configs explicitly use MPS 4 and PSPV 2.
 
-Above L0, policies receive CSP fields from the shared table with each step. A policy that ignores `csp_fields` is an L0 baseline at every signaling level. The player also sends CAP reports, as described in [Signaling and Shared State](signaling.md#cap-telemetry-reports).
+Both rules choose the highest representation within their safe throughput estimate. If no representation fits, they use the lowest one. With no estimate, they also start at the lowest representation unless the plan-rate cold-start option is enabled.
+
+The shared [`DashStyleThroughputEstimator`](../sfv-reference-implementation/src/rules/DashStyleThroughputEstimator.js) uses completed media requests. Samples measure delivered bytes from first byte to completion. The default fast and slow EWMA half-lives are 3 s and 8 s. The estimator takes the smaller corrected estimate and applies a safety factor of 0.9. These settings live under `rule_config.throughput`.
+
+Plan-rate handling and the L2 fields are defined in [Signaling Levels](signaling.md#signaling-levels). CAP report fields and reporting cadence are defined in [CAP Telemetry Reports](signaling.md#cap-telemetry-reports).
 
 ## Multi-Video dash.js Integration
 
-The player is Michi's [SFV reference implementation](https://github.com/micseu/SFV-Reference-Implementation): a patched dash.js that lets a centralized short-form controller own all manifest and segment requests, the B1/B2 policies, and a Node.js engine that shares the same policy code. The controller is responsible for feed queues, user swipes, cross-video prefetching, and cancellation.
+The SFV submodule contains a patched dash.js browser player and the Node.js simulation engine. They share B1/B2 rule code. The submodule is pinned to a commit, including the merged SFV PR #6.
 
-The reference implementation is included as the `sfv-reference-implementation` submodule, pinned to a release tag. Offline, the harness runs its Node.js engine as a subprocess behind the [Network Backend API](network-backend-api.md). The Python bridge in `capcsp/player/bridge.py` starts the SFV co-simulation worker (`scripts/cosim-network-step-worker.mjs`, see its [co-simulation docs](../sfv-reference-implementation/docs/CO_SIMULATION.md)) and exchanges JSON lines with it. In real-HTTP runs, the browser player's requests route through FikoRE in emulation mode to an HTTP origin server.
+The pilot starts `scripts/cosim-network-step-worker.mjs` through `capcsp/player/bridge.py`. It exchanges JSON lines with one Node.js process for all video UEs.
+
+Connecting the browser player to FikoRE in emulated mode remains pilot work. The proposed path is described in [Real-HTTP Validation Architecture](network-backend-api.md#real-http-validation-architecture).

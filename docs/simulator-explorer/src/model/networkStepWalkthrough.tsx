@@ -48,7 +48,7 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
       actor: "Runner → Backend",
       description: (
         <>
-          Calls <T id="advance" asCode>advance()</T> for the next 10 ms.
+          Calls <T id="advance" asCode>advance()</T>. The initial step is at time 0. Later steps advance by 10 ms in this configuration.
         </>
       ),
       highlightedEdges: ["advance"],
@@ -153,7 +153,7 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
       description: (
         <>
           Sends <T id="network_step" asCode /> with the download events and the <T id="collaboration" asCode /> snapshot
-          {level === 0 ? " (empty at L0)." : "."}
+          {level === 0 ? " (empty CSP map at L0)." : "."}
         </>
       ),
       highlightedEdges: ["networkStepToPlayer"],
@@ -162,7 +162,7 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
     },
     {
       actor: "Capacity oracle → Player",
-      description: <>Delivers the capacity trace from now onward.</>,
+      description: <>Planned L4 path: delivers a future capacity trace. Master does not implement this path.</>,
       highlightedEdges: ["capacityTrace"],
       highlightedNodes: ["capacityOracle", "playerRule"],
       active: activeEdges.capacityTrace,
@@ -188,7 +188,7 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
       actor: "Player → Runner",
       description: (
         <>
-          Answers with <T id="player_actions" asCode />: submit and cancel requests with opaque <T id="request_id">IDs</T> and byte sizes.
+          Answers with <T id="player_actions" asCode />: submit and cancel requests with opaque <T id="request_id">IDs</T> and byte sizes. The final step returns session results without actions.
         </>
       ),
       highlightedEdges: ["playerActions"],
@@ -230,8 +230,8 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
         ) : (
           <>
             Every <C>control_interval_s</C>, <T id="BufferAwarePriorityController" asCode /> reads each UE's CAP report with{" "}
-            <T id="read_cap_report" asCode>read_cap_report</T>. When a UE's demand state changes (needs data, stationary or neutral) and the minimum hold has
-            passed, it calls <T id="set_ue_control" asCode>set_ue_control</T> with the new priority and logs the decision to <T id="csp-control.jsonl" asCode />.
+            <T id="read_cap_report" asCode>read_cap_report</T>. When a UE's demand state changes (needs data, stationary or neutral), it respects the minimum hold. Startup and stalls bypass
+            that hold at this evaluation. It calls <T id="set_ue_control" asCode>set_ue_control</T> with the new priority when a change is allowed and logs the decision to <T id="csp-control.jsonl" asCode />.
           </>
         ),
       highlightedEdges: ["controllerReadsCapReport", "controllerSetsUeControl", "controllerLogsProposal"],
@@ -242,7 +242,7 @@ export function buildNetworkStepWalkthrough(settings: ExplorerSettings, topology
       actor: "Runner → Backend",
       description: (
         <>
-          Forwards each action as <T id="submit_request" asCode>submit_request</T> or <C>cancel_request</C>, before the next <C>advance()</C>. The step goes to{" "}
+          On non-final steps, forwards each action as <T id="submit_request" asCode>submit_request</T> or <C>cancel_request</C>, before the next <C>advance()</C>. The step goes to{" "}
           <T id="network-steps.jsonl" asCode />.
         </>
       ),

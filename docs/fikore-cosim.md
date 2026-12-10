@@ -13,7 +13,7 @@ JavaScript player
 Python bridge or common harness
   ▼
 TransportBackend
-  │ persistent TCP pool per UE (or one flow per object)
+  │ persistent pool, multiplexed connection, or fresh flow per object
   ▼
 TCP (Reno/CUBIC/Prague) or ideal diagnostic transport
   ▼
@@ -96,9 +96,9 @@ The `ideal` diagnostic mode is the deliberate exception: it uses a fixed shared 
 
 ## Object Completion and Cancellation
 
-In the default `persistent` mode, `TransportBackend` keeps an HTTP/1.1-style pool of TCP connections per UE: a new object reuses an idle connection and its cwnd and RTT state, and concurrent objects open further connections. In `fresh` mode, and always for the `ideal` transport, each object gets its own flow. A request completes when its receiver has delivered `bytes_total` of that object.
+In the default `persistent` mode, `TransportBackend` keeps an HTTP/1.1-style pool of TCP connections per UE: a new object reuses an idle connection and its cwnd and RTT state, and concurrent objects open further connections. In `fresh` mode, and always for the `ideal` transport, each object gets its own flow. In `multiplexed` mode, objects share one TCP connection per UE. A request completes when its receiver has delivered `bytes_total` of that object.
 
-Cancellation stops new application data immediately. Segments already admitted to the transport or network retain request attribution and drain as a cancellation tail. The backend emits one terminal cancellation event after the data tail drains, and retires the connection after any reverse-path ACK tail drains. A cancelled connection is never reused.
+Cancellation stops new application data immediately. Segments already admitted to the transport or network retain request attribution and drain as a cancellation tail. The backend emits one terminal cancellation event after the data tail drains, and retires the connection after any reverse-path ACK tail drains. This retirement rule applies to `persistent` and `fresh` connections. A multiplexed cancellation retains the connection and drains only the cancelled stream's accounting tail.
 
 `forget` releases segment-tag counters only after their terminal feedback is acknowledged.
 
@@ -124,9 +124,9 @@ Without `network.fikore_base_ini`, the harness uses [`config/control_demo.ini`](
 
 The template keeps the 20 MHz, 3.5 GHz scenario, proportional-fair scheduler, static UEs at 300 m and equal DL/UL TDD ratio. The backend uses CUBIC, a 128 KiB receive window, downlink, Not-ECT and a 10 ms player-facing window.
 
-### Scenario templates and socket timeline replay
+### Scenario Templates and Socket Timeline Replay
 
-The common harness may select another complete FikoRE scenario with `network.fikore_base_ini`. Relative paths are resolved from the pilot repository root. `network.study_ues` selects the repeated `[UE]` block converted to external co-simulation traffic; all other UE blocks, including simulated background groups, retain their counts and traffic settings.
+The harness can select a complete FikoRE scenario with `network.fikore_base_ini`. Relative scenario paths are resolved from the pilot repository root. `network.study_ues` must select exactly one UE group. If omitted, all groups are selected, so omission works only for a single-group scenario. Other groups keep their scenario traffic unless configured in `network.background_iperf_ues` for application-paced TCP. Parametric cells configure those background TCP groups automatically.
 
 For calibrated scenarios, setting `delay_budget_s` or `random_v` to `null` preserves the value in the selected UE block. Structured section and UE overrides are applied before the renderer's co-simulation safety settings. The effective INI is copied into the run output.
 
@@ -151,6 +151,4 @@ The repository includes:
 
 `tests/test_runs.py` runs the SFV player on the mock and on FikoRE and checks that both make the same requests in the short fixture. Current model limitations are documented in [`transport/docs/LIMITATIONS.md`](../5g-network-emulator/transport/docs/LIMITATIONS.md).
 
-## Remaining Pilot Work
-
-Open work is tracked in [Decision Status and Action Items](decision-status-and-todos.md).
+Open pilot work is tracked in [Decision Status and Action Items](decision-status-and-todos.md).

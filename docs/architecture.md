@@ -1,6 +1,6 @@
 # System Architecture
 
-The pilot evaluates how short-form video players and a mobile network share information. It supports a fast offline path for parameter sweeps and a real-traffic path for validation.
+The pilot evaluates how short-form video players and a mobile network share information. It implements an offline path for parameter sweeps. A real-traffic validation path is planned.
 
 ## Design Goals
 
@@ -39,20 +39,21 @@ FikoRE manages radio states, radio queues, scheduling, channel models, and the o
 
 | Mode | Clock | Transport Fidelity | Primary Use |
 | :-- | :-- | :-- | :-- |
+| Mock | Logical time | Shared byte budget | Interface tests |
 | Constant rate | Logical time | Linear byte delivery | Player unit and integration tests |
-| Trace replay | Logical time | Recorded rate profile | Fast open-loop experiments |
+| Trace replay (planned) | Logical time | Recorded rate profile | Open-loop experiments |
 | FikoRE offline | FikoRE simulation clock | Radio scheduling with a modeled transport, no HTTP stack | Multi-UE closed-loop experiments |
-| HTTP via FikoRE | Monotonic wall clock | Real HTTP, kernel TCP/IP, or QUIC | dash.js validation runs |
+| HTTP via FikoRE (planned) | Monotonic wall clock | Real network stack | Browser validation |
 
-The backends share event semantics but are not expected to yield identical traces. Real HTTP introduces connection handshakes, slow start, loss recovery, and server multiplexing that the offline model abstracts.
+The implemented backends share event semantics. Their numerical traces differ because they model different delivery mechanisms. The [Network Backend API](network-backend-api.md#backend-implementations) defines their boundaries.
 
 ## Time Model
 
 Every backend reports elapsed time starting from `0.0` seconds and stamps all events in that time domain.
 
-- Constant-rate and trace backends advance a deterministic logical clock.
+- Mock and constant-rate backends advance a deterministic logical clock.
 - FikoRE serves as the sole clock master in offline co-simulation.
-- The HTTP backend converts monotonic system time to elapsed run time.
+- The planned HTTP path would convert monotonic system time to elapsed run time.
 
 The runner maintains no independent clock. Playback progress, stalls, user swipes, and download decisions advance strictly from the backend timestamp.
 
@@ -113,7 +114,8 @@ sequenceDiagram
     R->>T: write_cap_report
     opt L3+ and csp_controller configured
         R->>T: read_cap_report
-        R->>R: CSPController logs csp-control.jsonl
+        R->>B: buffer-aware controller applies priority via adapter
+        R->>R: controller logs changes or dummy proposals
     end
     R->>B: submit_request, cancel_request
 ```
@@ -135,9 +137,11 @@ sequenceDiagram
     P-->>R: player_step_result (sessions)
     R->>B: close()
     B->>F: close socket, stop process
-    R->>R: write run-manifest.json, sessions/, network-steps.jsonl, telemetry.jsonl, shared-state.jsonl, csp-control.jsonl if L3+ and csp_controller set
-    R->>R: collect_kpis() -> kpis.csv, write_report() -> report.md
+    R->>R: save run outputs and score sessions
+    R->>R: CLI writes per-UE KPIs, cell KPIs and report
 ```
+
+The output file inventory is in [Run Output](results-and-scoring.md#run-output).
 
 ## Implementation Structure
 
@@ -195,7 +199,7 @@ classDiagram
     TransportBackend <|-- TransportFikoreBackend
     TransportFikoreBackend ..> TransportFikoreConfig
     TransportBackend --> Link
-    TransportBackend *-- "one per request" TcpSender
+    TransportBackend *-- "TCP connections" TcpSender
     Link <|.. FikoreLink
     Link <|.. LoopbackLink
     FikoreLink --> Emulator : owns FikoRE process
@@ -252,7 +256,7 @@ Each session uses one of the two rules. `SFVExternalTransport` turns the control
 
 ## Player and Network Decoupling
 
-The player policy selects video segments and quality representations. The harness resolves these selections against a content registry to determine byte sizes.
+The SFV rule selects resources and representations. Its request manager resolves byte sizes from the content catalogue before the bridge submits requests to the backend.
 
 For a request such as `v8.s1.q2.a0` (video 8, segment 1, quality level 2, attempt 0, size 940,000 bytes), the network receives only:
 
@@ -268,7 +272,7 @@ The harness runs the JavaScript engine from the `sfv-reference-implementation` s
 
 The same policy code runs in the browser in a patched dash.js player supporting multi-video short-form playback. That player lets a short-form controller own all requests, with access to the feed queue, download history, and active network requests.
 
-The dash.js client runs against the real-HTTP backend, routing traffic through FikoRE in real-time emulation to an origin web server.
+The pilot does not yet connect the browser player to FikoRE. The planned integration is described in [Real-HTTP Validation Architecture](network-backend-api.md#real-http-validation-architecture).
 
 ## Milestone 1 Exclusions
 

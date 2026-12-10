@@ -26,7 +26,7 @@ export interface GlossaryEntry {
   kind: GlossaryKind;
   repository?: RepositoryId;
   definedIn?: string;
-  /** Set when the term only exists on a branch, for example "PR #12". */
+  /** Set when the term only exists in a comparison branch. */
   availability?: string;
   summary: string;
   fields?: GlossaryField[];
@@ -34,11 +34,11 @@ export interface GlossaryEntry {
 
 const CSP_FIELD_LIST: GlossaryField[] = [
   { name: "updated_at_s", type: "float", description: "Simulation time of the write that produced these values." },
-  { name: "plan_downlink_mbps", type: "float | None", description: "Provisioned subscriber downlink rate from the experiment config. Visible from L1." },
+  { name: "plan_downlink_mbps", type: "float | None", description: "Provisioned downlink rate from the config or the parametric cell's static cap. Visible from L1." },
   { name: "achieved_throughput_mbps", type: "float | None", description: "Delivered downlink throughput over the last telemetry window. Visible from L2." },
   { name: "rtt_ms", type: "float | None", description: "Round-trip time of the modelled TCP ACK path. Visible from L2." },
-  { name: "loss_rate", type: "float | None", description: "Share of bytes dropped in the transport window. Visible from L2." },
-  { name: "congestion_rate", type: "float | None", description: "ECN CE marking rate; null while L4S is off. Visible from L2." },
+  { name: "loss_rate", type: "float | None", description: "Lost bytes divided by delivered plus lost bytes in the telemetry interval. Includes expiry. Visible from L2." },
+  { name: "congestion_rate", type: "float | None", description: "ECN CE marking rate. Zero with marking off and received packets; null without received packets. Visible from L2." },
 ];
 
 const CAP_REPORT_FIELD_LIST: GlossaryField[] = [
@@ -47,10 +47,10 @@ const CAP_REPORT_FIELD_LIST: GlossaryField[] = [
   { name: "is_starting_up", type: "bool | None", description: "The current video waits for its first frame. Tells a video start from a stall." },
   { name: "playable_buffer_s", type: "float", description: "Seconds of the current video that can play without new data." },
   { name: "current_video_id", type: "str", description: "Video the user is watching." },
-  { name: "swipe_rate_per_s", type: "float", description: "Recent swipe rate of the user." },
-  { name: "open_request_count", type: "int | None", description: "Requests the player is still waiting for. None from an older player." },
+  { name: "swipe_rate_per_s", type: "float", description: "Number of swipes in the preceding second." },
+  { name: "open_request_count", type: "int | None", description: "Created, queued or active requests waiting for bytes. Cancelling requests are excluded. None if unreported." },
   { name: "outstanding_request_bytes", type: "int | None", description: "Bytes still missing of those requests." },
-  { name: "prefetched_next_videos_s", type: "float | None", description: "Seconds of the next videos that are already buffered (prefetched)." },
+  { name: "prefetched_next_videos_s", type: "float | None", description: "Cached video seconds for later playlist items. A segment cached at several qualities counts once." },
 ];
 
 export const GLOSSARY = {
@@ -77,7 +77,7 @@ export const GLOSSARY = {
     repository: "sfv",
     definedIn: "sfv-reference-implementation/src/rules/SFVCurrentVideoRule.js",
     summary:
-      "Player behavior B1. Loads the manifest of the current video and keeps `activeBufferTargetSegments` segments of it buffered. Does not preload other videos and reads no CSP fields.",
+      "Player behavior B1. Loads the manifest of the current video and keeps `activeBufferTargetSegments` segments of it buffered. It does not preload other videos. Plan-rate handling is shared with B2; see `plan_downlink_mbps`.",
   },
   SFVMultiVideoPrefetchRule: {
     name: "SFVMultiVideoPrefetchRule (B2)",
@@ -85,7 +85,7 @@ export const GLOSSARY = {
     repository: "sfv",
     definedIn: "sfv-reference-implementation/src/rules/SFVMultiVideoPrefetchRule.js",
     summary:
-      "Player behavior B2. Does what B1 does, then preloads up to `preload_segments_per_video` segments of the next videos in the playlist, capped by `max_preload_segments`. From L1 it caps its selected ABR bitrate at `plan_downlink_mbps * planSafetyFactor`; it does not read the L2 live fields yet.",
+      "Player behavior B2. Does what B1 does, then preloads up to `preload_segments_per_video` segments of the next videos in the playlist, capped by `max_preload_segments`. Plan-rate handling is shared with B1; see `plan_downlink_mbps`. Neither rule uses the live L2 fields yet.",
   },
   Runner: {
     name: "Runner",
@@ -93,7 +93,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/runner/run.py, capcsp/player/bridge.py",
     summary:
-      "Python process that owns the simulation clock. It loads the experiment config, starts the backend and the Node player, runs the step loop, checks byte conservation and writes all run outputs. It also owns the shared state table and the collaboration tick.",
+      "Python process that advances the backend clock. It loads the experiment config, starts the backend and the Node player, runs the step loop, checks byte conservation and writes all run outputs. It also owns the shared state table and the collaboration tick.",
   },
   TransportBackend: {
     name: "TransportBackend",
@@ -101,7 +101,7 @@ export const GLOSSARY = {
     repository: "fikore",
     definedIn: "5g-network-emulator/transport/fikore_transport/backend.py",
     summary:
-      "Implements the `NetworkBackend` API on top of a modelled TCP stack (CUBIC or Reno) per UE. Turns byte requests into TCP segments, sends them over `FikoreLink` and reports delivery and cancellations. Its `NetworkTelemetrySampler` is the backend's CSP telemetry source. Wrapped by `capcsp/network/transport_fikore.py` in the harness.",
+      "Implements the `NetworkBackend` API on top of a modelled TCP transport (CUBIC or Reno). Turns byte requests into TCP segments, sends them over `FikoreLink` and reports delivery and cancellations. Its `NetworkTelemetrySampler` is the backend's CSP telemetry source. Wrapped by `capcsp/network/transport_fikore.py` in the harness.",
   },
   FikoreLink: {
     name: "FikoreLink",
@@ -117,7 +117,7 @@ export const GLOSSARY = {
     repository: "fikore",
     definedIn: "5g-network-emulator/",
     summary:
-      "5G RAN emulator (Nokia). Models radio channel, HARQ, scheduler and background UEs at 1 ms TTI. A condition is a base INI file plus an optional timeline of runtime changes.",
+      "5G RAN emulator (Nokia). Models radio channel, HARQ and scheduling at 1 ms TTI. Parametric conditions synthesize an INI and any control timeline. Raw scenario INIs are also supported.",
   },
   MockNetworkBackend: {
     name: "MockNetworkBackend",
@@ -125,7 +125,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/network/mock.py",
     summary:
-      "Deterministic test backend. Shares a fixed budget of 80,000 bytes per 10 ms step (64 Mbps) across all active requests. No radio, no TCP, no delay and no telemetry source.",
+      "Deterministic test backend. In the explorer config, shares 80,000 bytes per 10 ms step (64 Mbps) across all active requests. No radio, no TCP, no delay and no telemetry source.",
   },
   ConstantRateBackend: {
     name: "ConstantRateBackend",
@@ -149,7 +149,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/collaboration/csp_controller.py",
     summary:
-      "Placeholder L3 controller, enabled with `csp_controller: \"dummy\"`. Each step it reads the latest `CapReport` of every UE; on a stall it proposes the baseline priority × 2 (baseline from `csp_baseline_control_by_ue`, default 1.0). Changed proposals go to `csp-control.jsonl` with `applied: false`. It never calls `set_ue_control`.",
+      "Placeholder L3 controller, enabled with `csp_controller: \"dummy\"`. Each step it reads the latest `CapReport` of every UE; on a stall it proposes the baseline priority × 2 (baseline resolved by the backend adapter). Changed proposals go to `csp-control.jsonl` with `applied: false`. It never calls `set_ue_control`.",
   },
   BufferAwarePriorityController: {
     name: "BufferAwarePriorityController",
@@ -157,14 +157,14 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/collaboration/buffer_aware_priority_controller.py",
     summary:
-      "L3 controller, enabled with `csp_controller: \"buffer_aware_priority\"`. Every `control_interval_s` (1 s) it puts each video UE in a demand state from its latest `CapReport`. Needs data (stalled or starting a video, or buffer below `low_buffer_threshold_s` (5 s) with open requests): baseline priority × `needs_data_priority_factor` (8). Stationary (buffer at or above `high_buffer_threshold_s`, 7.5 s): × `stationary_priority_factor` (0.75). Otherwise the UE keeps its state. A state is held for `min_hold_s` (2 s), except that a stall or a video start raises the priority at once. Changes go through `FikoreControlAdapter` and to `csp-control.jsonl`. Priority only, no rate caps. Settings in `csp_controller_settings`.",
+      "L3 controller enabled with `csp_controller: \"buffer_aware_priority\"`. It evaluates CAP reports every `control_interval_s`. Stalls and low buffers with open requests select needs_data. A high buffer selects stationary. No open requests can return needs_data to neutral. Hysteresis and a minimum hold limit state changes. Startup and stalls bypass the hold at the next evaluation. `is_starting_up` selects the log reason startup rather than stalled. Settings and defaults: `docs/signaling.md#settings`. Changes set priority through the backend adapter and are logged to `csp-control.jsonl`.",
   },
   CSPController: {
     name: "CSP controller",
     kind: "component",
     repository: "harness",
     summary:
-      "Network-side controller for L3. Reads CAP reports and sets per-UE scheduler priority or rate caps through `set_ue_control`. The first one is the buffer-aware priority controller (docs/signaling.md), which only sets priority.",
+      "Network-side controller for L3. Reads CAP reports and sets per-UE scheduler priority or rate caps through `set_ue_control`. The active implementation is the buffer-aware priority controller (docs/signaling.md), which only sets priority.",
   },
   FikoreControlAdapter: {
     name: "FikoreControlAdapter",
@@ -203,7 +203,7 @@ export const GLOSSARY = {
     repository: "harness",
     definedIn: "capcsp/shared_state/types.py (spec: docs/signaling.md)",
     summary:
-      "What the player (CAP) tells the network. SFV `drainCapReports` returns one on a stall edge, a video switch or a buffer change of 1 s or more, at most once per second of session time per UE. The terminal state is always reported after the final step.",
+      "What the player (CAP) tells the network. SFV `drainCapReports` returns changed playback and demand state through a per-UE rate gate. The final poll bypasses the time limit but still requires a changed state. Field definitions, triggers and cadence settings: `docs/signaling.md#cap-telemetry-reports`.",
     fields: CAP_REPORT_FIELD_LIST,
   },
   UeControl: {
@@ -212,7 +212,7 @@ export const GLOSSARY = {
     repository: "fikore",
     definedIn: "5g-network-emulator/transport/fikore_transport/backend.py",
     summary:
-      "Per-UE network knob set by an L3 controller. FikoRE applies it at a stated TTI and acknowledges the exact instant; priority only has an effect with the PF scheduler (metric_type 6). The constant_rate backend applies `rmax_mbps` from the next step and records `priority` without effect.",
+      "Per-UE network knob set by an L3 controller. FikoRE applies it at a stated TTI and acknowledges the exact instant; the parametric cells use PF (metric_type 6). Priority weights non-round-robin metrics; round robin ignores it. The constant_rate backend applies `rmax_mbps` from the next step and records `priority` without effect.",
     fields: [
       { name: "priority", type: "float | None", description: "Scheduler weight of the UE." },
       { name: "rmax_mbps", type: "float | None", description: "Downlink rate cap of the UE. 0 removes the cap, None leaves it unchanged." },
@@ -234,7 +234,7 @@ export const GLOSSARY = {
     kind: "data type",
     repository: "fikore",
     definedIn: "fikore_transport/backend.py (API: docs/network-backend-api.md)",
-    summary: "Result of one `advance()`: everything that happened in the network during the last 10 ms.",
+    summary: "Result of one `advance()`: timestamp and download events. The default step is 10 ms. The initial step is at time 0 and the final step may be shorter.",
     fields: [
       { name: "time_s", type: "float", description: "Simulation time at the end of the step." },
       { name: "events", type: "list[NetworkEvent]", description: "DownloadProgress, DownloadCompleted and DownloadCancelled. Telemetry is not part of the step." },
@@ -271,7 +271,7 @@ export const GLOSSARY = {
     name: "plan_downlink_mbps",
     kind: "field",
     summary:
-      "Provisioned subscriber downlink rate (tariff). Comes from `plan_downlink_mbps_by_ue` in the config, not from the network. On a capped `parametric_cell` (`study_dl_rmax_mbps`) it defaults to the cap, so L0 and L1 runs differ only in whether the player sees it. It is written to the table at run start from L1, so it also works on backends without telemetry (mock, constant_rate). From L1, B1 and B2 cap their ABR bitrate ceiling at `plan_downlink_mbps * planSafetyFactor`.",
+      "Provisioned subscriber downlink rate (tariff). Comes from `plan_downlink_mbps_by_ue` in the config, not from the network. On a capped `parametric_cell` (`study_dl_rmax_mbps`) it defaults to the cap, so L0 and L1 runs differ only in whether the player sees it. It is written to the table at run start from L1, so it also works on backends without telemetry (mock, constant_rate). From L1, B1 and B2 limit their throughput estimate with `plan_downlink_mbps * planSafetyFactor`. If no representation fits, they use the lowest one. Cold-start handling and map precedence: `docs/signaling.md#signaling-levels`.",
   },
   achieved_throughput_mbps: {
     name: "achieved_throughput_mbps",
@@ -288,12 +288,12 @@ export const GLOSSARY = {
   loss_rate: {
     name: "loss_rate",
     kind: "field",
-    summary: "Share of bytes dropped in the last telemetry interval, from the sample's `drop_rate`.",
+    summary: "Lost bytes divided by delivered plus lost bytes in the last telemetry interval, from `drop_rate`. Lost bytes include drops and expiry.",
   },
   congestion_rate: {
     name: "congestion_rate",
     kind: "field",
-    summary: "ECN Congestion Experienced marking rate, from the sample's `ce_rate`. Null in the pilot because L4S/ECN marking is off.",
+    summary: "ECN Congestion Experienced marking rate, from the sample's `ce_rate`. With marking disabled it is 0 when packets were received, and null when none were received.",
   },
   updated_at_s: {
     name: "updated_at_s",
@@ -307,7 +307,7 @@ export const GLOSSARY = {
     kind: "method",
     repository: "fikore",
     definedIn: "NetworkBackend protocol (capcsp/network/api.py)",
-    summary: "Moves the network forward by one step (10 ms) and returns a `NetworkStep`.",
+    summary: "Returns the next `NetworkStep`. The first is at time 0; later calls advance the backend clock by the configured step duration.",
   },
   submit_request: {
     name: "submit_request / cancel_request",
@@ -322,7 +322,7 @@ export const GLOSSARY = {
     repository: "fikore",
     definedIn: "ControllableNetworkBackend (capcsp/network/api.py), TransportBackend, ConstantRateBackend",
     summary:
-      "Changes the scheduler priority and rate cap of one UE at runtime. On `transport_fikore` it goes through the FikoRE control protocol. On `constant_rate`, `rmax_mbps` caps the UE's configured rate from the next step and `priority` is recorded without effect. Nothing in the pilot calls it yet.",
+      "Changes the scheduler priority and rate cap of one UE at runtime. On `transport_fikore` it goes through the FikoRE control protocol. On `constant_rate`, `rmax_mbps` caps the UE's configured rate from the next step and `priority` is recorded without effect. Configured baselines call it before the first step. The buffer-aware priority controller calls it on demand-state changes at L3 and above.",
   },
   write_csp_fields: {
     name: "write_csp_fields(ue_id, CspFields, extensions)",
@@ -368,7 +368,7 @@ export const GLOSSARY = {
     repository: "sfv",
     definedIn: "SFVSimulationController",
     summary:
-      "Returns a `CapReport` for the `cap_reports` reply only when one is due: on a stall edge, a video switch or a buffer change of 1 s or more, at most once per second. With `final` the rate limit does not apply.",
+      "Returns a changed `CapReport` when the report gate allows it. Triggers include startup/stall transitions, a video switch, buffer or prefetch changes, and starting or ending request demand. With `final`, only the time limit is bypassed. See `docs/signaling.md#cap-telemetry-reports` for settings.",
   },
 
   // IPC messages between Python and Node
@@ -420,13 +420,13 @@ export const GLOSSARY = {
   TTI: {
     name: "TTI",
     kind: "concept",
-    summary: "Transmission time interval: FikoRE's scheduling tick of 1 ms. One `NetworkStep` covers 10 TTIs.",
+    summary: "Transmission time interval: FikoRE's scheduling tick of 1 ms. A default `NetworkStep` covers 10 TTIs after the initial step at time 0.",
   },
   PFScheduler: {
     name: "PF scheduler",
     kind: "concept",
     summary:
-      "Proportional fair scheduler (FikoRE metric_type 6). Balances throughput and fairness between UEs; it is the only scheduler that honours `UeControl.priority`.",
+      "Proportional fair scheduler (FikoRE metric_type 6). Balances throughput and fairness between UEs; the parametric presets use it. Other non-round-robin metrics also use priority in the pinned FikoRE code.",
   },
   byteConservation: {
     name: "Byte conservation check",
@@ -444,7 +444,7 @@ export const GLOSSARY = {
     name: "tcp_connection_mode",
     kind: "config key",
     summary:
-      "`persistent` reuses up to `max_idle_tcp_connections_per_ue` warm HTTP/1.1-style connections. `multiplexed` shares a single RFC 9218 prioritized connection per UE (HTTP/2 / HTTP/3 style). `fresh` opens a new connection per object, with slow start each time.",
+      "`persistent` reuses HTTP/1.1-style connections and retains up to `max_idle_tcp_connections_per_ue` idle connections. `multiplexed` shares one TCP connection per UE using RFC 9218 priorities (HTTP/2-style sharing). `fresh` opens a new connection per object, with slow start each time.",
   },
   plan_downlink_mbps_by_ue: {
     name: "plan_downlink_mbps_by_ue",
@@ -501,8 +501,8 @@ export const GLOSSARY = {
   "sessions/": { name: "sessions/ue-<id>.json", kind: "output file", summary: "Full player result per UE: events, requests, rule state, cache and the scored session record." },
   "network-steps.jsonl": { name: "network-steps.jsonl", kind: "output file", summary: "Every step as sent to the player, with the `collaboration` snapshot and the player's response." },
   "telemetry.jsonl": { name: "telemetry.jsonl", kind: "output file", summary: "One row per UE and CSP telemetry sample, every `csp_telemetry_interval_s` (1 s). Empty on the mock and constant_rate backends." },
-  "kpis.csv": { name: "kpis.csv", kind: "output file", summary: "One row of KPIs per UE, including P.1203 scores." },
-  "report.md": { name: "report.md", kind: "output file", summary: "Readable run report: KPIs per UE, scores per video, model versions and scoring settings, including where the frame rate came from." },
+  "kpis.csv": { name: "kpis.csv", kind: "output file", summary: "One row of KPIs per UE, including P.1203 and swipe-delay scores." },
+  "report.md": { name: "report.md", kind: "output file", summary: "Readable run report: KPIs per UE, scores per video, model versions and scoring settings, including where the frame rate came from. It also shows cell fairness, background UE metrics and controller activity." },
   "player.log": { name: "player.log", kind: "output file", summary: "Log output (stderr) of the Node player process." },
   "fikore-effective.ini": { name: "fikore-effective.ini", kind: "output file", summary: "The FikoRE INI actually used, after config overrides." },
   "fikore-timeline.ndjson": {
@@ -520,7 +520,7 @@ export const GLOSSARY = {
     name: "csp-control.jsonl",
     kind: "output file",
     summary:
-      "Controller decisions at L3+: `baseline`, `proposed`, `applied` and `reason`. The buffer-aware controller adds `demand_state`, `previous_demand_state` and the `cap_report` it acted on; the dummy logs proposals with `applied: false`.",
+      "Controller decisions at L3+: `baseline`, `proposed`, `applied` and `reason`. The buffer-aware controller adds `demand_state`, `previous_demand_state` and its `cap_report`. Its reasons separate startup from stalled playback. It logs `applied: true` after calling the adapter, including on mock where the adapter does nothing. The dummy logs `applied: false`.",
   },
   "background-telemetry.jsonl": {
     name: "background-telemetry.jsonl",

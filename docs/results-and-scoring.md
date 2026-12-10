@@ -7,12 +7,12 @@ Each run produces one structured session record per video UE. Scoring is compute
 `capcsp run` writes these files to the output directory, which git ignores. Example output folders are available in [`examples/stall-example-b1-b2-run/`](examples/stall-example-b1-b2-run/README.md) and [`examples/swipe-during-dropout-b1-b2-run/`](examples/swipe-during-dropout-b1-b2-run/README.md).
 
 - `sessions/ue-<id>.json`: full player result per UE: `events`, `requests`, `ruleState`, `cache` and `sessionRecord`
-- `run-manifest.json`: configuration, source revisions, timing, byte accounting, quality model versions in `scoring`, `cell_fairness`, and collaboration metadata (`shared_state_log`, `csp_control_log` or null, `clock_mode`, `cap_application`)
+- `run-manifest.json`: configuration, source revisions and dirty flags, timing, byte accounting when supported, scoring model versions, `cell_fairness` and collaboration metadata. It records `baseline_priority_by_ue` and, when present, `background_priority_by_group`. Log paths include `shared_state_log`, `csp_control_log` and `background_telemetry_log`.
 - `network-steps.jsonl`: every network step with the player's response (download events only, plus `collaboration`)
 - `telemetry.jsonl`: CSP telemetry samples per UE, one every `csp_telemetry_interval_s` (1 s by default) plus a final partial one; the same samples are written to the shared table, and they are the KPI input
 - `shared-state.jsonl`: append-only audit of shared table writes (CSP and CAP fields per UE)
 - `csp-control.jsonl`: present when `signaling_level` is L3+ and `csp_controller` is set; proposals of the dummy controller, or the priority changes of the buffer-aware priority controller ([Signaling](signaling.md#l3-buffer-aware-priority-controller))
-- `background-telemetry.jsonl`: FikoRE runs with background UEs; goodput, active time and target rate of each background UE per `csp_telemetry_interval_s`
+- `background-telemetry.jsonl`: `transport_fikore` runs with application-paced background TCP UEs. Its interval records are defined under [Background UE Telemetry](#background-ue-telemetry).
 - `kpis.csv` and `report.md`: KPIs per UE, including the combined P.1203 scores and the swipe-delay score; the report also lists the cell fairness, the background UEs and L3 control, scores per video and the model versions
 - `cell-kpis.csv`: one row of cell KPIs per run, see [Cell KPIs](#cell-kpis)
 - `player.log`: error output of the player process
@@ -20,7 +20,7 @@ Each run produces one structured session record per video UE. Scoring is compute
 
 ## Session Record Format
 
-Session records serve as the primary dataset for evaluation. All metrics include explicit units in their field names. The record is the `sessionRecord` field of `sessions/ue-<id>.json`, with schema version 2.
+Session records serve as the primary dataset for evaluation. All metrics include explicit units in their field names. The record is the `sessionRecord` field of `sessions/ue-<id>.json`, with schema version 2. SFV uses camelCase for the outer result and snake_case inside the record.
 
 This excerpt illustrates one video entry and session summary (some fields omitted):
 
@@ -158,7 +158,7 @@ Swipes and prefetching, from `videos[]` of the session record:
 Network:
 
 - `active_download_time_s`: time with at least one request open
-- `goodput_mbps`: bytes delivered to the player, divided by `active_download_time_s`
+- `goodput_mbps`: bytes delivered across the player's requests, converted to megabits and divided by `active_download_time_s`
 - `throughput_mbps`: network-side diagnostic. Mean throughput of the CSP telemetry samples in `telemetry.jsonl` whose interval overlaps a time with a request open, including retransmissions
 - `rtt_mean_ms`: network-side diagnostic. Mean transport round-trip time of the same samples
 
@@ -193,20 +193,58 @@ Each video record includes:
 - Delivered, wasted and unresolved byte totals
 - P.1204.1 Mode 0 segment scores and P.1203 scores
 
-Time to first byte uses the earliest request of the video that received a byte. It is `null` if no request of the video received a byte. Aggregate KPIs exclude `null` values.
+Time to first byte uses the first-byte timestamp minus the request start timestamp for the earliest request of the video that received a byte. It is `null` if no request of the video received a byte. Aggregate KPIs exclude `null` values.
+
+## Background UE Telemetry
+
+`capcsp/network/transport_fikore.py` samples the application-paced background TCP sessions. They do not run SFV players and do not write CAP reports.
+
+Each `background-telemetry.jsonl` row contains:
+
+- `time_s` and `interval_s`: the interval end and duration
+- `background_ue` and `external_ue_id`: the background slot name and its internal negative UE ID
+- `active_s`: time with an active TCP session in the interval
+- `delivered_bytes`: bytes received in order, including data that drains from retiring sessions
+- `throughput_mbps`: delivered megabits divided by `interval_s`
+- `target_rate_mbps`: the configured application target rate
+
+Rows include inactive slots. Cell goodput uses summed `active_s`, rather than the full run duration. It therefore differs from the interval's `throughput_mbps` when a slot is active for only part of the interval.
 
 ## Cell KPIs
 
 `cell-kpis.csv` has one row per run, and a grid writes all rows to its own `cell-kpis.csv`. `capcsp/runner/cell_kpis.py` computes them. They show what happens to the rest of the cell, which matters at L3, where priority given to the video UEs is taken from the others.
 
 - `video_goodput_mean_mbps`: mean `goodput_mbps` of the video UEs
-- `background_ue_count`: background UEs that had a session attached at some time
-- `background_goodput_mean_mbps`: bytes received in order by all background UEs, divided by their summed time with a session attached
-- `background_target_attainment_ratio`: that goodput divided by the background UEs' target rate (4 Mbit/s in M01–M11)
+- `background_ue_count`: distinct background UE slots with positive active time
+- `background_goodput_mean_mbps`: bytes received in order by all background UEs, converted to megabits and divided by their summed active TCP session time
+- `background_target_attainment_ratio`: total delivered bits divided by `sum(target_rate_mbps × 10^6 × active_s)` over background slots. This weights different target rates by active time.
 - `video_hossfeld_p1203_o46`, `video_hossfeld_sfv_nt_mos`, `video_jain_goodput_mbps`, `video_jain_throughput_mbps`: the [cell fairness](#cell-fairness) among the video UEs
 - `jain_all_ue_goodput`: Jain's index, as in [Cell Fairness](#cell-fairness), over the goodput of every video and background UE; the UEs have different demands, so compare it between paired runs rather than read it absolutely
-- `l3_control_changes`: priority changes the L3 controller applied
-- `l3_needs_data_s`, `l3_stationary_s`: seconds the video UEs spent with a raised or lowered priority, summed over UEs
+- `l3_control_changes`: number of control-log rows with `applied: true`
+- `l3_needs_data_s`, `l3_stationary_s`: time in these demand states, derived from applied log rows through the run end and summed over video UEs
+
+Identifier columns are `run_id`, `condition`, `signaling_level` and `csp_controller`. `video_ue_count` counts the video sessions.
+
+The control metrics reflect logged adapter calls. On `mock` and `constant_rate`, priority changes have no effect on delivery. See [Collaboration Output](collaboration.md#output-files). Without background sessions, the background rates and target ratio are empty. Without applied controller rows, the L3 counts and times are 0.
+
+## L3 Priority Experiments
+
+Earlier local runs of `configs/grids/l3-priority-vs-l2.json` compared L2 with L3 on M04, M05 and M09. They used one video UE, each of the five 5 s per-title catalogues and five paired replications. Each run lasted 65 s. The saved manifests record pilot revision `2a141845` and controller factors 8 and 0.75. These outputs are not versioned in the repository.
+
+Averaging the available KPI rows over encoders and replications gives these L3 changes relative to L2:
+
+| Player | Condition | Swipe delay change (s) | O46 change | Background target change (percentage points) |
+|---|---|---|---|---|
+| B1 | M04 | −1.285 | +0.377 | −2.07 |
+| B1 | M05 | −0.909 | +0.244 | −1.52 |
+| B1 | M09 | −0.155 | +0.051 | −3.25 |
+| B2 | M04 | −0.029 | +0.049 | −0.93 |
+| B2 | M05 | +0.011 | +0.028 | −1.02 |
+| B2 | M09 | −0.193 | +0.025 | −1.81 |
+
+These runs predate `is_starting_up`. Their controller logs label initial waits as `stalled`. Current master labels these changes `startup`. Keep source revisions with results when comparing runs.
+
+The earlier factor sweep informed the default needs-data factor. The checked-in grid fixes its settings rather than reproducing the whole sweep. See [Factor Sweep](signaling.md#factor-sweep) for how to vary them. Validate settings against both video KPIs and background target attainment.
 
 ## Aggregate Evaluation Formulas
 
@@ -261,7 +299,7 @@ The optional `scoring` block of an experiment configuration sets the model input
 - `fallback_frame_rate_fps`: frame rate for representations without `frameRateFps` in the content file, by default 30. The scoring otherwise uses the `frameRateFps` of each representation.
 - `audio_o21`: assumed constant audio score, by default 5.0 (constant good quality), as the player does not request audio
 
-P.1203 is only valid for media of 1 minute or longer. Shorter videos are scored fully anyway, knowing this limit. Only videos with less than 0.5 s of played media have no score, as they have no per-second O22 value. They do not count towards the session score.
+P.1203 is only valid for media of 1 minute or longer. Shorter videos are scored fully anyway, knowing this limit. Videos whose attributed played duration rounds to 0 s have no score because they have no per-second O22 value. This includes exactly 0.5 s under Python's rounding rule. They do not count towards the session score.
 
 Audio is an assumption, not a measured input, and must be addressed for future encodings. It is assumed to be of constant good quality. This raises the audiovisual score: at O21 5.0, an O22 of 3.5 gives an O35 of 4.6. Scores do not reflect real audio quality or audio delivery.
 
@@ -285,10 +323,4 @@ The SFV player sets `swiped_away` also when the user swipes after a video played
 
 The model ignores the initial loading delay and stalls. It is a supplementary score next to P.1203, and its coefficients and reference are in `scoring.sfv_swipe_model` of the manifest.
 
-## Diagnostic Event Logs
-
-Each experiment run writes these diagnostic logs:
-
-- **Network request log**: per-request state transitions and terminal events in `requests` and `events` of the session file, and cumulative delivery steps in `network-steps.jsonl`.
-- **Telemetry log**: CSP telemetry samples per UE in `telemetry.jsonl`, used for the network KPIs.
-- **Collaboration logs**: `shared-state.jsonl` and, at L3 and above, `csp-control.jsonl`; see [Collaboration Runtime](collaboration.md#output-files).
+Request transitions and terminal events are in the session result's `requests` and `events`. The network transcript records cumulative byte delivery. The [run output inventory](#run-output) lists the telemetry and collaboration logs.

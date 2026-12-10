@@ -12,7 +12,7 @@ export interface ImplementationStatus {
   explanation: string;
 }
 
-const BUFFER_AWARE_CONTROLLER = "The buffer-aware priority controller (`docs/signaling.md`) raises a video UE's priority while it needs data and lowers it slightly while its buffer is full, every second, with hysteresis and a minimum hold. It does not use rate caps yet.";
+const BUFFER_AWARE_CONTROLLER = "The buffer-aware priority controller (`docs/signaling.md`) sets priority from CAP demand every `control_interval_s`. It uses hysteresis and a minimum hold. Startup and stalls bypass the hold at the next evaluation. It leaves rate caps unchanged.";
 
 export function describeImplementationStatus(settings: ExplorerSettings): ImplementationStatus {
   const level = signalingLevelNumber(settings.signalingLevel);
@@ -40,7 +40,7 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
         kind: "partial",
         title: "Specified in parts",
         explanation:
-          "With one UE, the oracle trace comes from an offline full-buffer FikoRE run with the same seeds. With several UEs, each run states whether the trace is fixed in advance or depends on the players' demand.",
+          "The proposed single-UE oracle trace comes from an offline full-buffer FikoRE run with the same seeds. With several UEs, each run states whether the trace is fixed in advance or depends on the players' demand.",
       };
     return { kind: "ok", title: "Specified", explanation: SIGNALING_LEVELS[settings.signalingLevel].description };
   }
@@ -66,7 +66,7 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
       title: "Implemented",
       explanation: `At the start of the run, the player gets its plan rate (\`plan_downlink_mbps\`)${
         planFromStaticCap ? " from the static cap `study_dl_rmax_mbps` of the condition, as no explicit plan rate is set" : " from the config"
-      }. This works with every backend. B1 and B2 use it to cap their selected ABR bitrate at \`plan_downlink_mbps * planSafetyFactor\`.`,
+      }. This works with every backend. B1 and B2 limit their throughput estimate with \`plan_downlink_mbps * planSafetyFactor\`. They fall back to the lowest representation when none fits.`,
     };
   }
   if (level === 2) {
@@ -86,7 +86,7 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
   }
   if (level === 3) {
     const reports =
-      "The player also reports stalls, buffer level, open requests, outstanding bytes, prefetched seconds of the next videos, current video and swipe rate.";
+      "The player reports startup and stall state, buffer level, open requests, outstanding bytes, prefetched seconds of later videos, current video and swipe rate.";
     if (settings.cspController === "none")
       return {
         kind: "partial",
@@ -114,7 +114,7 @@ export function describeImplementationStatus(settings: ExplorerSettings): Implem
     return {
       kind: "ok",
       title: "Implemented",
-      explanation: `${reports} ${BUFFER_AWARE_CONTROLLER} FikoRE applies the priority in its PF scheduler, so the background UEs get less; \`background-telemetry.jsonl\` and \`cell-kpis.csv\` show what they lose.`,
+      explanation: `${reports} ${BUFFER_AWARE_CONTROLLER} FikoRE applies priority in its PF scheduler. This can reduce the background UEs' share; \`background-telemetry.jsonl\` and \`cell-kpis.csv\` show what they lose.`,
     };
   }
   return {
