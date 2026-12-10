@@ -252,3 +252,17 @@ def test_fikore_control_adapter_baseline_follows_the_scenario_priority() -> None
     assert adapter.read_baseline(0).priority == 4.0
     assert adapter.read_baseline(1).priority == 2.0
     assert adapter.read_baseline(2).priority == 1.0
+
+
+def test_fikore_control_adapter_baseline_with_only_a_rate_cap_keeps_the_scenario_priority() -> None:
+    from capcsp.collaboration.adapters.fikore_control import FikoreControlAdapter
+
+    class Backend:
+        scenario_priority_by_ue = {0: 4.0}
+
+    adapter = FikoreControlAdapter(
+        Backend(),
+        baseline_by_ue={0: CspControlIntent(max_downlink_mbps=10.0), 1: CspControlIntent(max_downlink_mbps=5.0)},
+    )
+    assert adapter.read_baseline(0) == CspControlIntent(priority=4.0, max_downlink_mbps=10.0)
+    assert adapter.read_baseline(1) == CspControlIntent(priority=1.0, max_downlink_mbps=5.0)

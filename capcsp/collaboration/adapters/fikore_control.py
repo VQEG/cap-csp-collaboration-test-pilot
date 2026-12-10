@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from fikore_transport.backend import UeControl
@@ -29,13 +30,18 @@ class FikoreControlAdapter:
         self._baseline = dict(baseline_by_ue or {})
 
     def read_baseline(self, ue_id: int) -> CspControlIntent:
-        """The configured baseline, else the priority of the backend's scenario, else 1."""
-        if ue_id in self._baseline:
-            return self._baseline[ue_id]
+        """The configured baseline, else the priority of the backend's scenario, else 1.
+
+        A configured baseline without a priority takes the scenario priority, too.
+        """
         scenario_priority = getattr(self._backend, "scenario_priority_by_ue", {}).get(ue_id)
-        return CspControlIntent(
-            priority=scenario_priority if scenario_priority is not None else DEFAULT_BASELINE_PRIORITY
-        )
+        fallback_priority = scenario_priority if scenario_priority is not None else DEFAULT_BASELINE_PRIORITY
+        configured = self._baseline.get(ue_id)
+        if configured is None:
+            return CspControlIntent(priority=fallback_priority)
+        if configured.priority is None:
+            return replace(configured, priority=fallback_priority)
+        return configured
 
     def has_configured_baseline(self, ue_id: int) -> bool:
         return ue_id in self._baseline
