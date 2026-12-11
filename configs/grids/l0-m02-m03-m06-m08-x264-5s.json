@@ -1,0 +1,130 @@
+{
+  "grid_id": "l0-m02-m03-m06-m08-x264-5s",
+  "base": {
+    "run_id": "l0-m02-m03-m06-m08-x264-5s-base",
+    "content": "../content/aomctc-a2-2k-long/x264-segment-5s.json",
+    "network_backend": "transport_fikore",
+    "network": {
+      "congestion_control": "cubic",
+      "receive_window_bytes": 262144,
+      "tcp_connection_mode": "persistent",
+      "max_idle_tcp_connections_per_ue": 6,
+      "step_ms": 10,
+      "study_ues": [
+        "studyVqeg"
+      ],
+      "ack_over_link": true,
+      "delay_budget_s": null,
+      "random_v": null
+    },
+    "condition": "M01",
+    "signaling_level": "L0",
+    "clock_mode": "simulation",
+    "duration_s": 65,
+    "timingDefaults": {
+      "playbackTiming": {
+        "mode": "causal-simple",
+        "slotPreparationS": 0.01,
+        "appendDurationS": 0.005,
+        "startupDelayS": 0.005,
+        "observationIntervalS": 0.05
+      }
+    },
+    "sessions": [
+      {
+        "ue_id": 0,
+        "player_behavior": "simple",
+        "config": {
+          "sessionId": "ue0",
+          "seed": 1000,
+          "scheduling": {
+            "maxConcurrentRequests": 2
+          },
+          "userModel": {
+            "type": "seeded",
+            "watchDurationRangeS": [
+              2,
+              16
+            ]
+          }
+        },
+        "rule_config": {
+          "activeBufferTargetSegments": 2
+        }
+      },
+      {
+        "ue_id": 1,
+        "player_behavior": "preload",
+        "config": {
+          "sessionId": "ue1",
+          "seed": 1001,
+          "scheduling": {
+            "maxConcurrentRequests": 3
+          },
+          "userModel": {
+            "type": "seeded",
+            "watchDurationRangeS": [
+              2,
+              16
+            ]
+          }
+        },
+        "rule_config": {
+          "activeBufferTargetSegments": 2,
+          "max_preload_segments": 4,
+          "preload_segments_per_video": 2
+        }
+      }
+    ]
+  },
+  "conditions": {
+    "M02": {
+      "condition": "M02",
+      "network": {
+        "parametric_cell": {
+          "preset": "M02"
+        }
+      }
+    },
+    "M03": {
+      "condition": "M03",
+      "network": {
+        "parametric_cell": {
+          "preset": "M03"
+        }
+      }
+    },
+    "M06": {
+      "condition": "M06",
+      "network": {
+        "parametric_cell": {
+          "preset": "M06"
+        }
+      }
+    },
+    "M08": {
+      "condition": "M08",
+      "network": {
+        "parametric_cell": {
+          "preset": "M08"
+        }
+      }
+    }
+  },
+  "signaling_levels": [
+    "L0"
+  ],
+  "ue_counts": [
+    1
+  ],
+  "behavior_mixes": {
+    "b1": [
+      "simple"
+    ],
+    "b2": [
+      "preload"
+    ]
+  },
+  "replications": 20,
+  "network_seed_base": 20260927
+}
