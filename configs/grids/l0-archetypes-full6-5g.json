@@ -1,0 +1,154 @@
+{
+  "grid_id": "l0-archetypes-full6-5g",
+  "base": {
+    "run_id": "l0-archetypes-full6-base",
+    "content": "../content/aomctc-a2-2k-long/svtav1-segment-2s.json",
+    "content_loops": 3,
+    "network_backend": "transport_fikore",
+    "network": {
+      "congestion_control": "cubic",
+      "receive_window_bytes": 262144,
+      "tcp_connection_mode": "persistent",
+      "max_idle_tcp_connections_per_ue": 6,
+      "step_ms": 10,
+      "study_ues": [
+        "studyVqeg"
+      ],
+      "ack_over_link": true,
+      "delay_budget_s": null,
+      "random_v": null
+    },
+    "condition": "M04",
+    "signaling_level": "L0",
+    "clock_mode": "simulation",
+    "duration_s": 65,
+    "timingDefaults": {
+      "playbackTiming": {
+        "mode": "causal-simple",
+        "slotPreparationS": 0.01,
+        "appendProcessingS": 0.005,
+        "startupDelayS": 0.005,
+        "recoveryDelayS": 0.005,
+        "observationIntervalS": 0.05
+      }
+    },
+    "sessions": [
+      {
+        "ue_id": 0,
+        "template_id": "b0_legacy",
+        "player_behavior": "simple",
+        "config": { "userModel": { "type": "jung_2025" } },
+        "rule_config": { "archetype": "B0_Legacy" }
+      },
+      {
+        "ue_id": 1,
+        "template_id": "a1_zapper",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "jung_2025" } },
+        "rule_config": { "archetype": "A1_Zapper" }
+      },
+      {
+        "ue_id": 2,
+        "template_id": "a2_quality",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "jung_2025" } },
+        "rule_config": { "archetype": "A2_Quality" }
+      },
+      {
+        "ue_id": 3,
+        "template_id": "a3_faststart",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "jung_2025" } },
+        "rule_config": { "archetype": "A3_FastStart" }
+      },
+      {
+        "ue_id": 4,
+        "template_id": "a4_eco",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "jung_2025" } },
+        "rule_config": { "archetype": "A4_Eco" }
+      },
+      {
+        "ue_id": 5,
+        "template_id": "a5_balanced",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "jung_2025" } },
+        "rule_config": { "archetype": "A5_Balanced" }
+      },
+      {
+        "ue_id": 6,
+        "template_id": "b0_legacy_htw",
+        "player_behavior": "simple",
+        "config": { "userModel": { "type": "hunt_then_watch" } },
+        "rule_config": { "archetype": "B0_Legacy" }
+      },
+      {
+        "ue_id": 7,
+        "template_id": "a1_zapper_htw",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "hunt_then_watch" } },
+        "rule_config": { "archetype": "A1_Zapper" }
+      },
+      {
+        "ue_id": 8,
+        "template_id": "a2_quality_htw",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "hunt_then_watch" } },
+        "rule_config": { "archetype": "A2_Quality" }
+      },
+      {
+        "ue_id": 9,
+        "template_id": "a3_faststart_htw",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "hunt_then_watch" } },
+        "rule_config": { "archetype": "A3_FastStart" }
+      },
+      {
+        "ue_id": 10,
+        "template_id": "a4_eco_htw",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "hunt_then_watch" } },
+        "rule_config": { "archetype": "A4_Eco" }
+      },
+      {
+        "ue_id": 11,
+        "template_id": "a5_balanced_htw",
+        "player_behavior": "preload",
+        "config": { "userModel": { "type": "hunt_then_watch" } },
+        "rule_config": { "archetype": "A5_Balanced" }
+      }
+    ]
+  },
+  "conditions": {
+    "M01": { "condition": "M01", "network": { "parametric_cell": { "preset": "M01" } } },
+    "M04": { "condition": "M04", "network": { "parametric_cell": { "preset": "M04" } } },
+    "M05": { "condition": "M05", "network": { "parametric_cell": { "preset": "M05" } } },
+    "M09": { "condition": "M09", "network": { "parametric_cell": { "preset": "M09" } } },
+    "M11": { "condition": "M11", "network": { "parametric_cell": { "preset": "M11" } } }
+  },
+  "content_catalogues": {
+    "svtav1-seg2s": "../content/aomctc-a2-2k-long/svtav1-segment-2s.json",
+    "x265-seg2s": "../content/aomctc-a2-2k-long/x265-segment-2s.json"
+  },
+  "signaling_levels": [
+    "L0"
+  ],
+  "ue_counts": [
+    1
+  ],
+  "behavior_mixes": {
+    "b0-jung": ["b0_legacy"],
+    "a1-jung": ["a1_zapper"],
+    "a2-jung": ["a2_quality"],
+    "a3-jung": ["a3_faststart"],
+    "a4-jung": ["a4_eco"],
+    "a5-jung": ["a5_balanced"],
+    "b0-htw": ["b0_legacy_htw"],
+    "a1-htw": ["a1_zapper_htw"],
+    "a2-htw": ["a2_quality_htw"],
+    "a3-htw": ["a3_faststart_htw"],
+    "a4-htw": ["a4_eco_htw"],
+    "a5-htw": ["a5_balanced_htw"]
+  },
+  "replications": 3
+}
