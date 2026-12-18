@@ -13,6 +13,7 @@ segment sizes of a representation always add up to the measured encode size.
 
 from __future__ import annotations
 
+import copy
 import csv
 import json
 import math
@@ -323,6 +324,44 @@ def generate_per_title_ladder_catalogues(specification_path: Path) -> dict[Path,
         for encoder in specification.codec_string_by_encoder
         for segment_duration_s in specification.segment_durations_s
     }
+
+
+def unroll_catalogue(dataset: dict[str, Any], loops: int = 1) -> dict[str, Any]:
+    """Repeat `dataset["videos"]` `loops` times with distinct IDs/URLs on loops 2..N.
+
+    Loop 1 remains byte-identical to `dataset["videos"]`. Subsequent passes rewrite `videoId`,
+    `manifestUrl`, `initUrl`, and segment URLs so fast-zapping sessions do not run out of clips
+    or hit local cache on repeated source sequences.
+    """
+    if isinstance(loops, bool) or not isinstance(loops, int) or loops < 1:
+        raise ValueError("content_loops must be a positive integer")
+    if loops == 1:
+        return dataset
+    orig_videos = dataset["videos"]
+    extended_videos: list[dict[str, Any]] = []
+    for loop_idx in range(loops):
+        for vid_idx, vid in enumerate(orig_videos):
+            if loop_idx == 0:
+                extended_videos.append(copy.deepcopy(vid))
+                continue
+            cloned = copy.deepcopy(vid)
+            old_id = str(vid["videoId"])
+            global_num = loop_idx * len(orig_videos) + vid_idx + 1
+            slug = old_id.split("-", 1)[1] if "-" in old_id else old_id
+            new_id = f"v{global_num:02d}-{slug}-l{loop_idx + 1}"
+            cloned["videoId"] = new_id
+            cloned["manifestUrl"] = str(vid["manifestUrl"]).replace(old_id, new_id)
+            for media_reps in (cloned.get("representations") or {}).values():
+                for rep in media_reps:
+                    if "initUrl" in rep:
+                        rep["initUrl"] = str(rep["initUrl"]).replace(old_id, new_id)
+                    for seg in rep.get("segments") or []:
+                        if "url" in seg:
+                            seg["url"] = str(seg["url"]).replace(old_id, new_id)
+            extended_videos.append(cloned)
+    out = copy.deepcopy(dataset)
+    out["videos"] = extended_videos
+    return out
 
 
 def write_per_title_ladder_catalogues(specification_path: Path) -> list[Path]:

@@ -7,13 +7,14 @@ script of Sara Baldoni. The model scores a session from the delays between swipe
 
 - `d_i` is the swipe-to-playback delay of the swipe from video `i` to video `i + 1` (0 after the last video)
 - `t_i` is the cumulative watch time up to and including video `i`, and `T` is the total watch time
-- `N_d` is the number of swipes with a non-zero delay
+- `N_d` is the number of swipes with a counted delay
 
-The paper counts swipes that interrupt a video. The SFV player also sets `swiped_away` when the user swipes after
-a video played in full. `sfv_nguyen_tran_scores` therefore returns two scores:
-
-- `mos` only counts swipes in the middle of a video
-- `raw_mos` counts every swipe delay, exactly as the prototype script does
+The paper counts swipes that interrupt a video, and its subjective test delays started at 0.25 s. In simulation,
+switching onto an already cached clip still logs a deterministic local MSE slot/append handover (e.g. 0.020 s),
+and swiping away from a loading clip before frame 1 arrives records `swipe_to_playback_delay_s = None` with zero
+watch time. Optional `dead_zone_s`, `pipeline_offset_s`, and `penalize_incomplete_swipes` parameters let callers
+exclude imperceptible local handover ticks and penalize elapsed blank-screen waits while keeping default `mos`
+and `raw_mos` unchanged.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ MAX_MOS = 5.0
 
 # A video counts as played in full if the watch duration is within this many seconds of the video duration
 FULL_PLAY_TOLERANCE_S = 1e-3
+# Floating-point tolerance around exact step ticks (e.g. 0.02000000000000046 s)
+DEAD_ZONE_EPSILON_S = 1e-6
 
 REFERENCE = "Nguyen & Tran (arXiv:2603.18575)"
 
@@ -67,20 +70,35 @@ def _clamp(mos: float) -> float:
     return min(MAX_MOS, max(MIN_MOS, mos))
 
 
-def sfv_nguyen_tran_scores(videos: list[dict[str, Any]]) -> dict[str, float | int] | None:
+def _blank_skip_wait_s(
+    next_video: dict[str, Any], index: int, resolved_swipe_times_s: list[float] | None
+) -> float | None:
+    """Return elapsed blank-screen wait if `next_video` was swiped away before playback started."""
+    if next_video.get("swipe_to_playback_delay_s") is not None:
+        return None
+    if not next_video.get("swiped_away") or float(next_video.get("watch_duration_s") or 0.0) > 0.0:
+        return None
+    if resolved_swipe_times_s is None or index + 1 >= len(resolved_swipe_times_s):
+        return None
+    wait_s = float(resolved_swipe_times_s[index + 1]) - float(resolved_swipe_times_s[index])
+    return wait_s if wait_s > 0.0 else None
+
+
+def sfv_nguyen_tran_scores(
+    videos: list[dict[str, Any]],
+    *,
+    dead_zone_s: float = 0.0,
+    pipeline_offset_s: float = 0.0,
+    resolved_swipe_times_s: list[float] | None = None,
+    penalize_incomplete_swipes: bool = False,
+) -> dict[str, float | int] | None:
     """Return the Nguyen and Tran scores of a session, or None if it has no videos.
 
     `videos` is `sessionRecord["videos"]` in playback order. The delay after video `i` is the
-    `swipe_to_playback_delay_s` of video `i + 1`; null delays count as 0.
-
-    Result keys:
-
-    - `mos`: score that only counts delays after mid-video swipes, clamped to [1, 5]
-    - `raw_mos`, `raw_unclamped_mos`: score that counts all swipe delays, with and without clamping
-    - `mid_video_swipes`: videos that the user swiped away before their end
-    - `delayed_mid_video_swipes`: mid-video swipes followed by a non-zero delay
-    - `weighted_swipe_delay_s`: `B` of the mid-video-filtered score
+    `swipe_to_playback_delay_s` of video `i + 1`; by default null delays count as 0.
     """
+    if dead_zone_s < 0 or pipeline_offset_s < 0:
+        raise ValueError("dead_zone_s and pipeline_offset_s must be non-negative")
     video_count = len(videos)
     if video_count == 0:
         return None
@@ -91,13 +109,33 @@ def sfv_nguyen_tran_scores(videos: list[dict[str, Any]]) -> dict[str, float | in
         for index in range(video_count)
     ]
     mid_video = [is_mid_video_swipe(video) for video in videos]
-    # The last video has no following swipe delay, so only transitions 0 .. N - 2 can contribute
-    mid_video_delays_s = [
-        raw_delays_s[index] if index < video_count - 1 and mid_video[index] else 0.0 for index in range(video_count)
-    ]
+    incomplete_mid_video_swipes = sum(
+        1
+        for index in range(video_count - 1)
+        if mid_video[index]
+        and videos[index + 1].get("swipe_to_playback_delay_s") is None
+        and bool(videos[index + 1].get("swiped_away"))
+        and float(videos[index + 1].get("watch_duration_s") or 0.0) == 0.0
+    )
 
-    weighted_delay_sum_s = _weighted_delay_sum_s(mid_video_delays_s, watch_durations_s)
-    delayed_mid_video_swipes = sum(1 for delay_s in mid_video_delays_s if delay_s > 0.0)
+    threshold_s = dead_zone_s + (DEAD_ZONE_EPSILON_S if dead_zone_s > 0.0 else 0.0)
+    effective_delays_s: list[float] = []
+    delayed_mid_video_swipes = 0
+    for index in range(video_count):
+        if index >= video_count - 1 or not mid_video[index]:
+            effective_delays_s.append(0.0)
+            continue
+        candidate_s = videos[index + 1].get("swipe_to_playback_delay_s")
+        if candidate_s is None and penalize_incomplete_swipes:
+            candidate_s = _blank_skip_wait_s(videos[index + 1], index, resolved_swipe_times_s)
+        delay_val = float(candidate_s or 0.0)
+        if delay_val > threshold_s:
+            delayed_mid_video_swipes += 1
+            effective_delays_s.append(max(0.0, delay_val - pipeline_offset_s))
+        else:
+            effective_delays_s.append(0.0)
+
+    weighted_delay_sum_s = _weighted_delay_sum_s(effective_delays_s, watch_durations_s)
     mos = _clamp(ALPHA + BETA * weighted_delay_sum_s + GAMMA * delayed_mid_video_swipes)
 
     raw_weighted_delay_sum_s = _weighted_delay_sum_s(raw_delays_s, watch_durations_s)
@@ -110,5 +148,6 @@ def sfv_nguyen_tran_scores(videos: list[dict[str, Any]]) -> dict[str, float | in
         "raw_unclamped_mos": round(raw_unclamped_mos, 6),
         "mid_video_swipes": sum(mid_video),
         "delayed_mid_video_swipes": delayed_mid_video_swipes,
+        "incomplete_mid_video_swipes": incomplete_mid_video_swipes,
         "weighted_swipe_delay_s": round(weighted_delay_sum_s, 6),
     }

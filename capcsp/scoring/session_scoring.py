@@ -10,7 +10,12 @@ from typing import Any, Literal
 
 from capcsp.scoring.p1203 import p1203_integration_scores
 from capcsp.scoring.p1204_1_pv import segment_video_quality_mos
-from capcsp.scoring.records import per_second_scores, played_segments_of_video, stalling_events_of_video
+from capcsp.scoring.records import (
+    per_second_scores,
+    played_segments_of_video,
+    stalling_events_of_video,
+    weighted_quantile,
+)
 from capcsp.scoring.sfv_nguyen_tran import COEFFICIENTS as SFV_SWIPE_COEFFICIENTS
 from capcsp.scoring.sfv_nguyen_tran import REFERENCE as SFV_SWIPE_REFERENCE
 from capcsp.scoring.sfv_nguyen_tran import sfv_nguyen_tran_scores
@@ -29,6 +34,10 @@ class ScoringSettings:
     fallback_frame_rate_fps: float = 30.0
     # Assumed constant audio score, because the player does not request audio; 5.0 is constant good quality
     audio_o21: float = 5.0
+    # Perceptual swipe-delay dead-zone reported alongside strict `mos` (d_i > 0)
+    swipe_dead_zone_s: float = 0.05
+    swipe_pipeline_offset_s: float = 0.02
+    penalize_incomplete_swipes: bool = True
 
     @classmethod
     def from_dict(cls, values: dict[str, Any]) -> ScoringSettings:
@@ -42,6 +51,8 @@ class ScoringSettings:
             raise ValueError("scoring display size and frame rate must be positive")
         if not 1 <= settings.audio_o21 <= 5:
             raise ValueError("scoring.audio_o21 must be between 1 and 5")
+        if settings.swipe_dead_zone_s < 0 or settings.swipe_pipeline_offset_s < 0:
+            raise ValueError("scoring swipe dead-zone and pipeline offset must be non-negative")
         return settings
 
 
@@ -58,11 +69,13 @@ def _model_package_version(package: str) -> dict[str, Any]:
 def _score_session_record(record: dict[str, Any], dataset: dict[str, Any], settings: ScoringSettings) -> None:
     """Add the scores to a session record.
 
-    Adds `p1204_1_segment_scores` and `p1203_output` to the videos, and `p1203_output` and
-    `sfv_nguyen_tran_output` to the session summary.
+    Adds `p1204_1_segment_scores` and `p1203_output` to the videos, and `p1203_output`,
+    `sfv_nguyen_tran_output`, and optional `vmaf_output` to the session summary.
     """
     video_content_by_id = {video["videoId"]: video for video in dataset["videos"]}
     scored_videos: list[tuple[float, dict[str, Any]]] = []
+    vmaf_pairs: list[tuple[float, float]] = []
+    target_vmaf_pairs: list[tuple[float, float]] = []
 
     for video in record["videos"]:
         segment_outputs = []
@@ -88,6 +101,10 @@ def _score_session_record(record: dict[str, Any], dataset: dict[str, Any], setti
                 }
             )
             segment_scores.append((segment.played_duration_s, mos))
+            if segment.vmaf is not None:
+                vmaf_pairs.append((segment.played_duration_s, segment.vmaf))
+            if segment.target_vmaf is not None:
+                target_vmaf_pairs.append((segment.played_duration_s, segment.target_vmaf))
 
         per_second_video_o22 = per_second_scores(segment_scores)
         scores = p1203_integration_scores(
@@ -102,7 +119,38 @@ def _score_session_record(record: dict[str, Any], dataset: dict[str, Any], setti
             scored_videos.append((sum(duration_s for duration_s, _ in segment_scores), scores))
 
     record["session_summary"]["p1203_output"] = combine_video_scores(scored_videos)
-    record["session_summary"]["sfv_nguyen_tran_output"] = sfv_nguyen_tran_scores(record["videos"])
+    nt_strict = sfv_nguyen_tran_scores(record["videos"])
+    if nt_strict is not None:
+        nt_dz = sfv_nguyen_tran_scores(
+            record["videos"],
+            dead_zone_s=settings.swipe_dead_zone_s,
+            pipeline_offset_s=settings.swipe_pipeline_offset_s,
+            resolved_swipe_times_s=record.get("resolved_swipe_times_s"),
+            penalize_incomplete_swipes=settings.penalize_incomplete_swipes,
+        )
+        assert nt_dz is not None
+        nt_strict = {
+            **nt_strict,
+            "dead_zone_s": settings.swipe_dead_zone_s,
+            "dead_zone_mos": nt_dz["mos"],
+            "dead_zone_delayed_mid_video_swipes": nt_dz["delayed_mid_video_swipes"],
+        }
+    record["session_summary"]["sfv_nguyen_tran_output"] = nt_strict
+
+    if vmaf_pairs:
+        total_vmaf_s = sum(dur for dur, _ in vmaf_pairs)
+        mean_vmaf = sum(dur * val for dur, val in vmaf_pairs) / total_vmaf_s
+        p10_vmaf = weighted_quantile(vmaf_pairs, 0.10)
+        mean_target = (
+            sum(dur * val for dur, val in target_vmaf_pairs) / sum(dur for dur, _ in target_vmaf_pairs)
+            if target_vmaf_pairs
+            else None
+        )
+        record["session_summary"]["vmaf_output"] = {
+            "played_vmaf_mean": round(mean_vmaf, 4),
+            "played_vmaf_p10": round(p10_vmaf, 4) if p10_vmaf is not None else None,
+            "played_target_vmaf_mean": round(mean_target, 4) if mean_target is not None else None,
+        }
 
 
 def combine_video_scores(scored_videos: list[tuple[float, dict[str, Any]]]) -> dict[str, float] | None:

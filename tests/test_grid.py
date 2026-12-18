@@ -145,3 +145,16 @@ def test_grid_runs_in_parallel_resumes_and_merges_kpis(tmp_path: Path) -> None:
     # With force, finished cells run again
     statuses = [outcome.status for outcome in run_grid(specification, output, jobs=2, force=True)]
     assert sorted(statuses) == ["completed", "completed", "failed", "failed"]
+
+
+def test_named_session_templates_can_mix_multiple_preload_profiles() -> None:
+    grid = fikore_grid()
+    s_fast = {**grid["base"]["sessions"][1], "template_id": "zapper", "rule_config": {"max_preload_segments": 8}}
+    s_qual = {**grid["base"]["sessions"][1], "template_id": "quality", "rule_config": {"max_preload_segments": 2}}
+    grid["base"]["sessions"] = [grid["base"]["sessions"][0], s_fast, s_qual]
+    grid["behavior_mixes"] = {"zap-vs-qual": ["zapper", "quality"]}
+    grid["ue_counts"] = [2]
+    cell = GridSpecification.from_dict(grid).cells()[0]
+    sessions = cell.experiment_config["sessions"]
+    assert [s["rule_config"]["max_preload_segments"] for s in sessions] == [8, 2]
+    assert all("template_id" not in s for s in sessions)
