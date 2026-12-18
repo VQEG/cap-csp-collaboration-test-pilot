@@ -1,0 +1,56 @@
+{
+  "run_id": "constant-rate-a1-vs-a2-htw",
+  "content": "../../content/aomctc-a2-2k-long/svtav1-segment-2s.json",
+  "content_loops": 3,
+  "network_backend": "constant_rate",
+  "network": {
+    "step_s": 0.02,
+    "downlink_rate_mbps": 2.5,
+    "synthetic_delay_ms": 40,
+    "cancellation_tail_bytes": 16384
+  },
+  "condition": "CR_2p5M_40ms",
+  "signaling_level": "L0",
+  "clock_mode": "simulation",
+  "duration_s": 65,
+  "timingDefaults": {
+    "playbackTiming": {
+      "mode": "causal-simple",
+      "slotPreparationS": 0.01,
+      "appendProcessingS": 0.005,
+      "startupDelayS": 0.005,
+      "recoveryDelayS": 0.005,
+      "observationIntervalS": 0.05
+    }
+  },
+  "sessions": [
+    {
+      "ue_id": 0,
+      "player_behavior": "preload",
+      "config": {
+        "sessionId": "ue0",
+        "seed": 1000,
+        "userModel": {
+          "type": "hunt_then_watch"
+        }
+      },
+      "rule_config": {
+        "archetype": "A1_Zapper"
+      }
+    },
+    {
+      "ue_id": 1,
+      "player_behavior": "preload",
+      "config": {
+        "sessionId": "ue1",
+        "seed": 1000,
+        "userModel": {
+          "type": "hunt_then_watch"
+        }
+      },
+      "rule_config": {
+        "archetype": "A2_Quality"
+      }
+    }
+  ]
+}
