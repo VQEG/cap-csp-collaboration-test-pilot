@@ -148,10 +148,17 @@ class GridSpecification:
                     )
 
     def session_templates(self) -> dict[str, dict[str, Any]]:
-        """The first base session of each player behaviour."""
+        """Session templates indexed by `player_behavior` (first match) and optional `template_id`."""
         templates: dict[str, dict[str, Any]] = {}
         for session in self.base_experiment["sessions"]:
             templates.setdefault(session["player_behavior"], session)
+            template_id = session.get("template_id")
+            if template_id is not None:
+                if not isinstance(template_id, str) or not template_id.strip():
+                    raise ValueError("session template_id must be a non-empty string when set")
+                if template_id in templates and templates[template_id] is not session:
+                    raise ValueError(f"Duplicate session template_id: {template_id!r}")
+                templates[template_id] = session
         return templates
 
     def cells(self) -> list[GridCell]:
@@ -193,6 +200,7 @@ class GridSpecification:
         sessions = []
         for ue_id in range(ue_count):
             session = copy.deepcopy(templates[pattern[ue_id % len(pattern)]])
+            session.pop("template_id", None)
             session["ue_id"] = ue_id
             session_config = session.setdefault("config", {})
             session_config["sessionId"] = f"ue{ue_id}"

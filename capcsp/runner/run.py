@@ -27,6 +27,7 @@ from capcsp.network.parametric_cell import ParametricCellConfig
 from capcsp.network.transport_fikore import TransportFikoreBackend, TransportFikoreConfig
 from capcsp.collaboration.buffer_aware_priority_controller import BufferAwarePriorityControllerSettings
 from capcsp.collaboration.factory import CSP_CONTROLLERS, build_collaboration_stack
+from capcsp.content.per_title_ladder_catalogue import unroll_catalogue
 from capcsp.player.bridge import NodePlayerBridge, run_sessions
 from capcsp.runner.kpis import collect_cell_fairness, collect_kpis
 from capcsp.scoring.session_scoring import ScoringSettings, score_run
@@ -66,6 +67,9 @@ def load_config(path: Path) -> dict[str, Any]:
         if session.get("player_behavior") not in ("simple", "preload"):
             raise ValueError(f"UE {session['ue_id']}: player_behavior must be 'simple' (B1) or 'preload' (B2)")
     ScoringSettings.from_dict(config.get("scoring", {}))
+    loops = config.get("content_loops", 1)
+    if isinstance(loops, bool) or not isinstance(loops, int) or loops < 1:
+        raise ValueError("content_loops must be a positive integer")
     content = config.get("content")
     config["content_path"] = str((path.parent / content).resolve() if content else DEFAULT_CONTENT)
     config.setdefault("run_id", path.stem)
@@ -198,7 +202,11 @@ def run_experiment(
     for stale_session in (output_dir / "sessions").glob("ue-*.json"):
         stale_session.unlink()
     player_config = {key: config[key] for key in PLAYER_KEYS if key in config}
-    player_config["dataset"] = json.loads(Path(config["content_path"]).read_text(encoding="utf-8"))
+    player_config["sessions"] = [
+        {k: v for k, v in session.items() if k != "template_id"} for session in config["sessions"]
+    ]
+    raw_dataset = json.loads(Path(config["content_path"]).read_text(encoding="utf-8"))
+    player_config["dataset"] = unroll_catalogue(raw_dataset, config.get("content_loops", 1))
     player_config["network_backend"] = config["network_backend"]
     player_config["swipe_profile"] = swipe_profile_label(config)
     ue_ids = {session["ue_id"] for session in config["sessions"]}

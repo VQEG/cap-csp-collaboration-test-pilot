@@ -14,7 +14,9 @@ from capcsp.content.per_title_ladder_catalogue import (
     ladder_rungs,
     segment_durations_s,
     split_bytes,
+    unroll_catalogue,
 )
+from capcsp.scoring.session_scoring import ScoringSettings, score_run
 from capcsp.runner.grid_specification import GridSpecification
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -146,3 +148,60 @@ def test_a_missing_content_catalogue_is_rejected(tmp_path: Path) -> None:
     grid_path.write_text(json.dumps(grid), encoding="utf-8")
     with pytest.raises(ValueError, match="not found"):
         GridSpecification.from_file(grid_path)
+
+
+def test_unroll_catalogue_preserves_loop_one_and_namespaces_repeats(
+    generated_catalogues: dict[Path, dict], tmp_path: Path
+) -> None:
+    src = generated_catalogues[CATALOGUE_DIRECTORY / "svtav1-segment-2s.json"]
+    assert unroll_catalogue(src, loops=1) is src
+    unrolled = unroll_catalogue(src, loops=3)
+    assert len(unrolled["videos"]) == 3 * len(src["videos"])
+    assert unrolled["videos"][: len(src["videos"])] == src["videos"]
+    ids = [v["videoId"] for v in unrolled["videos"]]
+    urls = [v["manifestUrl"] for v in unrolled["videos"]]
+    assert len(set(ids)) == len(ids)
+    assert len(set(urls)) == len(urls)
+
+    # Verify VMAF summary extraction on a per-title catalogue
+    (tmp_path / "sessions").mkdir()
+    vid0 = unrolled["videos"][0]
+    reps = vid0["representations"]["video"]
+    session_doc = {
+        "sessionRecord": {
+            "resolved_swipe_times_s": [],
+            "videos": [
+                {
+                    "video_id": vid0["videoId"],
+                    "watch_duration_s": 4.0,
+                    "video_duration_s": vid0["durationS"],
+                    "swiped_away": True,
+                    "representation_intervals": [
+                        {
+                            "representation_id": reps[0]["id"],
+                            "start_at_s": 0.0,
+                            "end_at_s": 2.0,
+                            "start_position_s": 0.0,
+                            "end_position_s": 2.0,
+                            "played_duration_s": 2.0,
+                        },
+                        {
+                            "representation_id": reps[-1]["id"],
+                            "start_at_s": 2.0,
+                            "end_at_s": 4.0,
+                            "start_position_s": 2.0,
+                            "end_position_s": 4.0,
+                            "played_duration_s": 2.0,
+                        },
+                    ],
+                }
+            ],
+            "session_summary": {},
+        }
+    }
+    (tmp_path / "sessions" / "ue-0.json").write_text(json.dumps(session_doc), encoding="utf-8")
+    score_run(tmp_path, unrolled, ScoringSettings())
+    scored = json.loads((tmp_path / "sessions" / "ue-0.json").read_text(encoding="utf-8"))["sessionRecord"]
+    vmaf_out = scored["session_summary"]["vmaf_output"]
+    assert vmaf_out["played_vmaf_mean"] == pytest.approx(0.5 * (reps[0]["vmaf"] + reps[-1]["vmaf"]), abs=1e-3)
+    assert vmaf_out["played_vmaf_p10"] == pytest.approx(reps[0]["vmaf"], abs=1e-3)

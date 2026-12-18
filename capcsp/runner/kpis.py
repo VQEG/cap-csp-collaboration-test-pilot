@@ -34,6 +34,9 @@ ROUNDING = {
     "_o35": 3,
     "_o23": 3,
     "_mos": 3,
+    "_mos_dead_zone": 3,
+    "_vmaf_mean": 2,
+    "_vmaf_p10": 2,
     "_efficiency": 4,
     "_fairness": 4,
 }
@@ -84,18 +87,23 @@ def _sfv_session_kpis(record: dict[str, Any], summary: dict[str, Any]) -> dict[s
     videos = record.get("videos") or []
     bytes_wasted_swipe = sum((video.get("data_wastage_by_reason") or {}).get("swipe", 0) for video in videos)
     bytes_delivered = summary.get("bytes_delivered")
+    nt_out = summary.get("sfv_nguyen_tran_output") or {}
+    vmaf_out = summary.get("vmaf_output") or {}
     return {
         "mid_video_swipes": sum(1 for video in videos if _is_mid_video_swipe(video)),
         "time_to_first_byte_mean_s": _mean(
             [video["time_to_first_byte_s"] for video in videos if video.get("time_to_first_byte_s") is not None]
         ),
         "played_bitrate_mean_kbps": _played_bitrate_mean_kbps(videos),
+        "played_vmaf_mean": vmaf_out.get("played_vmaf_mean"),
+        "played_vmaf_p10": vmaf_out.get("played_vmaf_p10"),
         "bytes_media_delivered": summary.get("bytes_media_delivered"),
         "bytes_wasted_swipe": bytes_wasted_swipe,
         "prefetch_efficiency": (
             1.0 - bytes_wasted_swipe / bytes_delivered if bytes_delivered is not None and bytes_delivered > 0 else None
         ),
-        "sfv_nt_mos": (summary.get("sfv_nguyen_tran_output") or {}).get("mos"),
+        "sfv_nt_mos": nt_out.get("mos"),
+        "sfv_nt_mos_dead_zone": nt_out.get("dead_zone_mos"),
     }
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 from typing import Any
 
 # Smallest overlap of a played interval and a segment in seconds
@@ -23,9 +24,17 @@ class PlayedSegment:
     # `frameRateFps` of the representation in the content file, None if the file has none
     frame_rate_fps: float | None
     played_duration_s: float
+    # Per-title ladder VMAF metadata when present in the content file
+    vmaf: float | None = None
+    target_vmaf: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        out = asdict(self)
+        if out["vmaf"] is None:
+            del out["vmaf"]
+        if out["target_vmaf"] is None:
+            del out["target_vmaf"]
+        return out
 
 
 def _intervals_in_playback_order(video_record: dict[str, Any]) -> list[dict[str, Any]]:
@@ -65,9 +74,32 @@ def played_segments_of_video(video_record: dict[str, Any], video_content: dict[s
                         height=representation["height"],
                         frame_rate_fps=representation.get("frameRateFps"),
                         played_duration_s=overlap_s,
+                        vmaf=float(representation["vmaf"]) if representation.get("vmaf") is not None else None,
+                        target_vmaf=(
+                            float(representation["targetVmaf"])
+                            if representation.get("targetVmaf") is not None
+                            else None
+                        ),
                     )
                 )
     return played_segments
+
+
+def weighted_quantile(pairs: list[tuple[float, float]], quantile: float) -> float | None:
+    """Weighted quantile over `(duration_s, value)` pairs, or None without positive weights."""
+    if not 0.0 <= quantile <= 1.0:
+        raise ValueError("quantile must be between 0 and 1")
+    valid = [(weight, value) for weight, value in pairs if weight > 0 and math.isfinite(value)]
+    if not valid:
+        return None
+    valid.sort(key=lambda item: item[1])
+    target = quantile * sum(weight for weight, _ in valid)
+    accumulated = 0.0
+    for weight, value in valid:
+        accumulated += weight
+        if accumulated >= target - 1e-12:
+            return value
+    return valid[-1][1]
 
 
 def per_second_scores(segment_scores: list[tuple[float, float]]) -> list[float]:

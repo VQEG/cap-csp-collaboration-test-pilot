@@ -239,3 +239,39 @@ def test_collect_kpis_without_bytes_or_playback(tmp_path: Path) -> None:
     assert row["played_bitrate_mean_kbps"] is None
     assert row["time_to_first_byte_mean_s"] is None
     assert row["sfv_nt_mos"] is None
+    assert row["sfv_nt_mos_dead_zone"] is None
+    assert row["played_vmaf_mean"] is None
+    assert row["played_vmaf_p10"] is None
+
+
+def test_dead_zone_and_blank_skip_penalty_in_swipe_scores() -> None:
+    # Two cached 20 ms MSE switches (including float drift) + one aborted blank-screen skip
+    videos = [
+        video(2.0, None),
+        video(2.0, 0.02000000000000046),
+        video(0.0, None, swiped=True),
+        video(4.0, 0.020),
+    ]
+    strict = sfv_nguyen_tran_scores(videos)
+    assert strict is not None
+    # Strict mode penalizes both 20 ms cached transitions and treats the null blank skip as 0 s
+    assert strict["delayed_mid_video_swipes"] == 2
+    assert strict["incomplete_mid_video_swipes"] == 1
+    assert strict["mos"] < ALPHA
+
+    dz_clean = sfv_nguyen_tran_scores(videos, dead_zone_s=0.05, pipeline_offset_s=0.02)
+    assert dz_clean is not None
+    assert dz_clean["delayed_mid_video_swipes"] == 0
+    assert dz_clean["mos"] == ALPHA
+
+    dz_penalized = sfv_nguyen_tran_scores(
+        videos,
+        dead_zone_s=0.05,
+        pipeline_offset_s=0.02,
+        resolved_swipe_times_s=[2.0, 4.02, 5.42],
+        penalize_incomplete_swipes=True,
+    )
+    assert dz_penalized is not None
+    # Swipe 1 -> 2 waited 1.40 s on a blank screen before the viewer swiped to video 3
+    assert dz_penalized["delayed_mid_video_swipes"] == 1
+    assert dz_penalized["mos"] < ALPHA
