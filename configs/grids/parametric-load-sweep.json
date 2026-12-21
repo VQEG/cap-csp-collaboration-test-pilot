@@ -22,9 +22,9 @@
         "study_position": "good",
         "study_mobility": "static",
         "bg_spatial": "cell_disk",
-        "bg_bitrate_mbps": 4.0,
+        "bg_bitrate_mbps": 4,
         "arrival_mode": "poisson",
-        "mean_hold_s": 8.0
+        "mean_hold_s": 8
       }
     },
     "condition": "rho-050",
@@ -35,8 +35,9 @@
       "playbackTiming": {
         "mode": "causal-simple",
         "slotPreparationS": 0.01,
-        "appendDurationS": 0.005,
+        "appendProcessingS": 0.005,
         "startupDelayS": 0.005,
+        "recoveryDelayS": 0,
         "observationIntervalS": 0.05
       }
     },
@@ -92,7 +93,7 @@
       "condition": "rho-000",
       "network": {
         "parametric_cell": {
-          "load_rho": 0.0
+          "load_rho": 0
         }
       }
     },
@@ -124,7 +125,7 @@
       "condition": "rho-100",
       "network": {
         "parametric_cell": {
-          "load_rho": 1.0
+          "load_rho": 1
         }
       }
     }

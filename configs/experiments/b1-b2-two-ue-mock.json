@@ -13,8 +13,9 @@
     "playbackTiming": {
       "mode": "causal-simple",
       "slotPreparationS": 0.01,
-      "appendDurationS": 0.005,
+      "appendProcessingS": 0.005,
       "startupDelayS": 0.005,
+      "recoveryDelayS": 0,
       "observationIntervalS": 0.05
     }
   },

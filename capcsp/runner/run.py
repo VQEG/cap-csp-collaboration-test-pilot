@@ -66,6 +66,9 @@ def load_config(path: Path) -> dict[str, Any]:
     for session in sessions:
         if session.get("player_behavior") not in ("simple", "preload"):
             raise ValueError(f"UE {session['ue_id']}: player_behavior must be 'simple' (B1) or 'preload' (B2)")
+        archetype = session.get("archetype")
+        if archetype is not None and (not isinstance(archetype, str) or not archetype.strip()):
+            raise ValueError(f"UE {session['ue_id']}: archetype must be a non-empty string when set")
     ScoringSettings.from_dict(config.get("scoring", {}))
     loops = config.get("content_loops", 1)
     if isinstance(loops, bool) or not isinstance(loops, int) or loops < 1:
@@ -203,7 +206,7 @@ def run_experiment(
         stale_session.unlink()
     player_config = {key: config[key] for key in PLAYER_KEYS if key in config}
     player_config["sessions"] = [
-        {k: v for k, v in session.items() if k != "template_id"} for session in config["sessions"]
+        {k: v for k, v in session.items() if k not in ("template_id", "archetype")} for session in config["sessions"]
     ]
     raw_dataset = json.loads(Path(config["content_path"]).read_text(encoding="utf-8"))
     player_config["dataset"] = unroll_catalogue(raw_dataset, config.get("content_loops", 1))

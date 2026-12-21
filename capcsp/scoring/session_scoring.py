@@ -36,8 +36,6 @@ class ScoringSettings:
     audio_o21: float = 5.0
     # Perceptual swipe-delay dead-zone reported alongside strict `mos` (d_i > 0)
     swipe_dead_zone_s: float = 0.05
-    swipe_pipeline_offset_s: float = 0.02
-    penalize_incomplete_swipes: bool = True
 
     @classmethod
     def from_dict(cls, values: dict[str, Any]) -> ScoringSettings:
@@ -51,8 +49,8 @@ class ScoringSettings:
             raise ValueError("scoring display size and frame rate must be positive")
         if not 1 <= settings.audio_o21 <= 5:
             raise ValueError("scoring.audio_o21 must be between 1 and 5")
-        if settings.swipe_dead_zone_s < 0 or settings.swipe_pipeline_offset_s < 0:
-            raise ValueError("scoring swipe dead-zone and pipeline offset must be non-negative")
+        if settings.swipe_dead_zone_s < 0:
+            raise ValueError("scoring.swipe_dead_zone_s must be non-negative")
         return settings
 
 
@@ -124,16 +122,22 @@ def _score_session_record(record: dict[str, Any], dataset: dict[str, Any], setti
         nt_dz = sfv_nguyen_tran_scores(
             record["videos"],
             dead_zone_s=settings.swipe_dead_zone_s,
-            pipeline_offset_s=settings.swipe_pipeline_offset_s,
-            resolved_swipe_times_s=record.get("resolved_swipe_times_s"),
-            penalize_incomplete_swipes=settings.penalize_incomplete_swipes,
+            penalize_incomplete_swipes=False,
         )
-        assert nt_dz is not None
+        nt_blank = sfv_nguyen_tran_scores(
+            record["videos"],
+            dead_zone_s=settings.swipe_dead_zone_s,
+            resolved_swipe_times_s=record.get("resolved_swipe_times_s"),
+            penalize_incomplete_swipes=True,
+        )
+        assert nt_dz is not None and nt_blank is not None
         nt_strict = {
             **nt_strict,
             "dead_zone_s": settings.swipe_dead_zone_s,
             "dead_zone_mos": nt_dz["mos"],
             "dead_zone_delayed_mid_video_swipes": nt_dz["delayed_mid_video_swipes"],
+            "blank_penalized_mos": nt_blank["mos"],
+            "blank_penalized_delayed_mid_video_swipes": nt_blank["delayed_mid_video_swipes"],
         }
     record["session_summary"]["sfv_nguyen_tran_output"] = nt_strict
 

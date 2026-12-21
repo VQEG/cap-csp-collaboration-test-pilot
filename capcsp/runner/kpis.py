@@ -35,6 +35,7 @@ ROUNDING = {
     "_o23": 3,
     "_mos": 3,
     "_mos_dead_zone": 3,
+    "_mos_blank_penalized": 3,
     "_vmaf_mean": 2,
     "_vmaf_p10": 2,
     "_efficiency": 4,
@@ -104,6 +105,7 @@ def _sfv_session_kpis(record: dict[str, Any], summary: dict[str, Any]) -> dict[s
         ),
         "sfv_nt_mos": nt_out.get("mos"),
         "sfv_nt_mos_dead_zone": nt_out.get("dead_zone_mos"),
+        "sfv_nt_mos_blank_penalized": nt_out.get("blank_penalized_mos"),
     }
 
 
@@ -144,6 +146,12 @@ def collect_kpis(run_dir: Path) -> list[dict[str, Any]]:
             row = json.loads(line)
             telemetry.setdefault(row["ue_id"], []).append(row)
 
+    archetype_by_ue = {
+        session["ue_id"]: session.get("archetype")
+        for session in (manifest.get("config") or {}).get("sessions") or []
+        if isinstance(session, dict) and "ue_id" in session
+    }
+
     rows = []
     for ue_id in manifest["ue_ids"]:
         result = json.loads((run_dir / "sessions" / f"ue-{ue_id}.json").read_text(encoding="utf-8"))
@@ -175,6 +183,7 @@ def collect_kpis(run_dir: Path) -> list[dict[str, Any]]:
             "signaling_level": manifest["config"].get("signaling_level", record.get("signaling_level")),
             "ue_id": ue_id,
             "player_behavior": record.get("player_behavior"),
+            "archetype": archetype_by_ue.get(ue_id),
             "termination_reason": result.get("terminationReason"),
             "requests": len(requests),
             "swipes": len(swipe_delays),

@@ -270,7 +270,14 @@ function experimentConfig(settings: ExplorerSettings, shape: ExperimentShape, id
   }
   config.duration_s = runDurationSeconds(settings, shape.conditionId);
   config.timingDefaults = {
-    playbackTiming: { mode: "causal-simple", slotPreparationS: 0.01, appendDurationS: 0.005, startupDelayS: 0.005, observationIntervalS: 0.05 },
+    playbackTiming: {
+      mode: "causal-simple",
+      slotPreparationS: 0.01,
+      appendProcessingS: 0.005,
+      startupDelayS: 0.005,
+      recoveryDelayS: 0,
+      observationIntervalS: 0.05,
+    },
   };
   config.sessions = shape.sessions;
   return config;

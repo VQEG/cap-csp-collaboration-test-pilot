@@ -3,7 +3,7 @@
   "network_backend": "constant_rate",
   "network": {
     "step_s": 0.01,
-    "downlink_rate_mbps": 1.0,
+    "downlink_rate_mbps": 1,
     "synthetic_delay_ms": 25,
     "cancellation_tail_bytes": 0
   },
@@ -14,8 +14,9 @@
     "playbackTiming": {
       "mode": "causal-simple",
       "slotPreparationS": 0.01,
-      "appendDurationS": 0.005,
+      "appendProcessingS": 0.005,
       "startupDelayS": 0.005,
+      "recoveryDelayS": 0,
       "observationIntervalS": 0.05
     }
   },
