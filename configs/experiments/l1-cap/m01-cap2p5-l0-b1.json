@@ -32,8 +32,9 @@
     "playbackTiming": {
       "mode": "causal-simple",
       "slotPreparationS": 0.01,
-      "appendDurationS": 0.005,
+      "appendProcessingS": 0.005,
       "startupDelayS": 0.005,
+      "recoveryDelayS": 0,
       "observationIntervalS": 0.05
     }
   },
@@ -50,14 +51,14 @@
         "swipeTimesS": [
           3.8,
           8.5,
-          14.0,
+          14,
           19.2,
-          25.0,
+          25,
           30.5,
           36.2,
           41.8,
           47.5,
-          53.0,
+          53,
           58.8
         ]
       },

@@ -163,6 +163,36 @@ def test_unroll_catalogue_preserves_loop_one_and_namespaces_repeats(
     assert len(set(ids)) == len(ids)
     assert len(set(urls)) == len(urls)
 
+    # Short videoId matching part of the filename or prefix must only rewrite the `/<videoId>/` segment
+    short_id_ds = {
+        "schemaVersion": 1,
+        "videos": [
+            {
+                "videoId": "media",
+                "manifestUrl": "/media/media/manifest-media.mpd",
+                "durationS": 4.0,
+                "segmentDurationS": 2.0,
+                "representations": {
+                    "video": [
+                        {
+                            "id": "0",
+                            "initUrl": "/media/media/init-media.m4s",
+                            "segments": [{"index": 0, "url": "/media/media/chunk-media-00001.m4s"}],
+                        }
+                    ]
+                },
+            }
+        ],
+    }
+    short_unrolled = unroll_catalogue(short_id_ds, loops=2)
+    loop2_vid = short_unrolled["videos"][1]
+    assert loop2_vid["manifestUrl"] == "/media/v02-media-l2/manifest-media.mpd"
+    assert loop2_vid["representations"]["video"][0]["initUrl"] == "/media/v02-media-l2/init-media.m4s"
+    assert (
+        loop2_vid["representations"]["video"][0]["segments"][0]["url"]
+        == "/media/v02-media-l2/chunk-media-00001.m4s"
+    )
+
     # Verify VMAF summary extraction on a per-title catalogue
     (tmp_path / "sessions").mkdir()
     vid0 = unrolled["videos"][0]

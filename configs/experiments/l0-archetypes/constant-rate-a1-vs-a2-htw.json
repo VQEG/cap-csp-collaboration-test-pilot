@@ -26,30 +26,88 @@
   "sessions": [
     {
       "ue_id": 0,
+      "archetype": "A1_Zapper",
       "player_behavior": "preload",
+      "abr": {
+        "name": "adaptive",
+        "config": {
+          "activeBufferTargetS": 6,
+          "maxPreloadS": 16,
+          "preloadHorizonS": [
+            4,
+            4,
+            4,
+            2,
+            2
+          ],
+          "prefetchOrder": "breadth_first",
+          "gateActiveBufferS": 0,
+          "preemptActiveBufferS": 0,
+          "sequentialPacing": true,
+          "maxPrefetchInFlight": 2,
+          "prefetchScale": 0.8,
+          "coldStartMaxVmaf": 70,
+          "prefetchMaxVmaf": 75,
+          "throughput": {
+            "safetyFactor": 0.85,
+            "includeTtfb": true
+          }
+        }
+      },
       "config": {
         "sessionId": "ue0",
         "seed": 1000,
+        "scheduling": {
+          "maxConcurrentRequests": 3,
+          "swipeCancellation": true
+        },
         "userModel": {
           "type": "hunt_then_watch"
         }
-      },
-      "rule_config": {
-        "archetype": "A1_Zapper"
       }
     },
     {
       "ue_id": 1,
+      "archetype": "A2_Quality",
       "player_behavior": "preload",
+      "abr": {
+        "name": "adaptive",
+        "config": {
+          "activeBufferTargetS": 10,
+          "maxPreloadS": 2,
+          "preloadHorizonS": [
+            2
+          ],
+          "prefetchOrder": "depth_first",
+          "gateActiveBufferS": 6,
+          "preemptActiveBufferS": 2.5,
+          "sequentialPacing": true,
+          "throughputEstimate": "optimistic",
+          "bufferSafetyRange": [
+            0.8,
+            1.05
+          ],
+          "bufferSafetyWindowS": [
+            3,
+            6
+          ],
+          "prefetchScale": 0.85,
+          "coldStartMaxVmaf": 82,
+          "throughput": {
+            "includeTtfb": true
+          }
+        }
+      },
       "config": {
         "sessionId": "ue1",
         "seed": 1000,
+        "scheduling": {
+          "maxConcurrentRequests": 2,
+          "swipeCancellation": true
+        },
         "userModel": {
           "type": "hunt_then_watch"
         }
-      },
-      "rule_config": {
-        "archetype": "A2_Quality"
       }
     }
   ]

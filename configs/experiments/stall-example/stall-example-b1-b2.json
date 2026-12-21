@@ -11,8 +11,8 @@
       "preset": "M01",
       "bandwidth_mhz": 100,
       "study_position": "mid",
-      "backhaul_delay_ms": 25.0,
-      "backhaul_jitter_ms": 20.0
+      "backhaul_delay_ms": 25,
+      "backhaul_jitter_ms": 20
     },
     "study_ues": [
       "studyVqeg"
@@ -36,8 +36,9 @@
     "playbackTiming": {
       "mode": "causal-simple",
       "slotPreparationS": 0.01,
-      "appendDurationS": 0.005,
+      "appendProcessingS": 0.005,
       "startupDelayS": 0.005,
+      "recoveryDelayS": 0,
       "observationIntervalS": 0.05
     }
   },

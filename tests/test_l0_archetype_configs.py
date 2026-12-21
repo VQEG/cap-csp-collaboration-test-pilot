@@ -8,6 +8,7 @@ import pytest
 from capcsp.runner.grid_specification import GridSpecification
 from capcsp.runner.kpis import collect_kpis
 from capcsp.runner.run import load_config, run_experiment
+from capcsp.runner.terminal_display import grid_summary_table, kpi_table
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
@@ -33,8 +34,20 @@ def test_constant_rate_a1_vs_a2_archetypes_run_end_to_end(tmp_path: Path) -> Non
     rows = collect_kpis(out_dir)
     assert len(rows) == 2
     a1_row, a2_row = rows
+    assert a1_row["archetype"] == "A1_Zapper"
+    assert a2_row["archetype"] == "A2_Quality"
     assert a1_row["played_vmaf_mean"] is not None and a2_row["played_vmaf_mean"] is not None
     assert a1_row["sfv_nt_mos_dead_zone"] is not None and a2_row["sfv_nt_mos_dead_zone"] is not None
+    assert (
+        a1_row["sfv_nt_mos_blank_penalized"] is not None
+        and a2_row["sfv_nt_mos_blank_penalized"] is not None
+    )
     # Under rapid skip streaks at 2.5 Mbps, breadth-first A1_Zapper starts faster while A2_Quality targets higher VMAF
     assert a1_row["swipe_to_playback_delay_mean_s"] < a2_row["swipe_to_playback_delay_mean_s"]
     assert a2_row["played_vmaf_mean"] > a1_row["played_vmaf_mean"]
+
+    # Terminal tables show configured archetype names instead of collapsing both into "B2 (preload)"
+    run_cells = list(kpi_table(rows, "test").columns[1].cells)
+    summary_cells = list(grid_summary_table(rows).columns[1].cells)
+    assert run_cells == ["A1_Zapper (preload)", "A2_Quality (preload)"]
+    assert summary_cells == ["A1_Zapper (preload)", "A2_Quality (preload)"]

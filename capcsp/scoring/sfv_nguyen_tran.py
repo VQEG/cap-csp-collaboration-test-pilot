@@ -12,9 +12,8 @@ script of Sara Baldoni. The model scores a session from the delays between swipe
 The paper counts swipes that interrupt a video, and its subjective test delays started at 0.25 s. In simulation,
 switching onto an already cached clip still logs a deterministic local MSE slot/append handover (e.g. 0.020 s),
 and swiping away from a loading clip before frame 1 arrives records `swipe_to_playback_delay_s = None` with zero
-watch time. Optional `dead_zone_s`, `pipeline_offset_s`, and `penalize_incomplete_swipes` parameters let callers
-exclude imperceptible local handover ticks and penalize elapsed blank-screen waits while keeping default `mos`
-and `raw_mos` unchanged.
+watch time. Optional `dead_zone_s` and `penalize_incomplete_swipes` parameters let callers exclude imperceptible
+local handover ticks and penalize elapsed blank-screen waits while keeping default `mos` and `raw_mos` unchanged.
 """
 
 from __future__ import annotations
@@ -70,13 +69,20 @@ def _clamp(mos: float) -> float:
     return min(MAX_MOS, max(MIN_MOS, mos))
 
 
+def _is_aborted_blank_skip(video: dict[str, Any]) -> bool:
+    """Return True if `video` was swiped away before playback started (`watch_duration_s == 0`)."""
+    return (
+        video.get("swipe_to_playback_delay_s") is None
+        and bool(video.get("swiped_away"))
+        and float(video.get("watch_duration_s") or 0.0) == 0.0
+    )
+
+
 def _blank_skip_wait_s(
     next_video: dict[str, Any], index: int, resolved_swipe_times_s: list[float] | None
 ) -> float | None:
     """Return elapsed blank-screen wait if `next_video` was swiped away before playback started."""
-    if next_video.get("swipe_to_playback_delay_s") is not None:
-        return None
-    if not next_video.get("swiped_away") or float(next_video.get("watch_duration_s") or 0.0) > 0.0:
+    if not _is_aborted_blank_skip(next_video):
         return None
     if resolved_swipe_times_s is None or index + 1 >= len(resolved_swipe_times_s):
         return None
@@ -88,17 +94,19 @@ def sfv_nguyen_tran_scores(
     videos: list[dict[str, Any]],
     *,
     dead_zone_s: float = 0.0,
-    pipeline_offset_s: float = 0.0,
     resolved_swipe_times_s: list[float] | None = None,
     penalize_incomplete_swipes: bool = False,
 ) -> dict[str, float | int] | None:
     """Return the Nguyen and Tran scores of a session, or None if it has no videos.
 
     `videos` is `sessionRecord["videos"]` in playback order. The delay after video `i` is the
-    `swipe_to_playback_delay_s` of video `i + 1`; by default null delays count as 0.
+    `swipe_to_playback_delay_s` of video `i + 1`; by default null delays count as 0. When
+    `penalize_incomplete_swipes=True`, a swipe into `videos[i + 1]` that was later abandoned at
+    `watch_duration_s == 0` before playback started contributes its elapsed blank-screen wait
+    `resolved_swipe_times_s[i + 1] - resolved_swipe_times_s[i]` even if `videos[i]` played in full.
     """
-    if dead_zone_s < 0 or pipeline_offset_s < 0:
-        raise ValueError("dead_zone_s and pipeline_offset_s must be non-negative")
+    if dead_zone_s < 0:
+        raise ValueError("dead_zone_s must be non-negative")
     video_count = len(videos)
     if video_count == 0:
         return None
@@ -110,28 +118,33 @@ def sfv_nguyen_tran_scores(
     ]
     mid_video = [is_mid_video_swipe(video) for video in videos]
     incomplete_mid_video_swipes = sum(
-        1
-        for index in range(video_count - 1)
-        if mid_video[index]
-        and videos[index + 1].get("swipe_to_playback_delay_s") is None
-        and bool(videos[index + 1].get("swiped_away"))
-        and float(videos[index + 1].get("watch_duration_s") or 0.0) == 0.0
+        1 for index in range(video_count - 1) if _is_aborted_blank_skip(videos[index + 1])
     )
 
     threshold_s = dead_zone_s + (DEAD_ZONE_EPSILON_S if dead_zone_s > 0.0 else 0.0)
     effective_delays_s: list[float] = []
     delayed_mid_video_swipes = 0
     for index in range(video_count):
-        if index >= video_count - 1 or not mid_video[index]:
+        if index >= video_count - 1:
             effective_delays_s.append(0.0)
             continue
-        candidate_s = videos[index + 1].get("swipe_to_playback_delay_s")
-        if candidate_s is None and penalize_incomplete_swipes:
-            candidate_s = _blank_skip_wait_s(videos[index + 1], index, resolved_swipe_times_s)
-        delay_val = float(candidate_s or 0.0)
+        next_video = videos[index + 1]
+        blank_wait_s = (
+            _blank_skip_wait_s(next_video, index, resolved_swipe_times_s)
+            if penalize_incomplete_swipes
+            else None
+        )
+        if blank_wait_s is not None:
+            delay_val = blank_wait_s
+        elif mid_video[index]:
+            delay_val = float(next_video.get("swipe_to_playback_delay_s") or 0.0)
+        else:
+            effective_delays_s.append(0.0)
+            continue
+
         if delay_val > threshold_s:
             delayed_mid_video_swipes += 1
-            effective_delays_s.append(max(0.0, delay_val - pipeline_offset_s))
+            effective_delays_s.append(delay_val)
         else:
             effective_delays_s.append(0.0)
 

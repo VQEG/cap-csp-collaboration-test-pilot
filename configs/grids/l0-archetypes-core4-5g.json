@@ -36,105 +36,319 @@
       {
         "ue_id": 0,
         "template_id": "b0_legacy",
+        "archetype": "B0_Legacy",
         "player_behavior": "simple",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 4,
+            "maxPreloadS": 0,
+            "preloadHorizonS": [],
+            "gateActiveBufferS": 0,
+            "preemptActiveBufferS": 0,
+            "sequentialPacing": false,
+            "throughput": {
+              "safetyFactor": 0.9,
+              "includeTtfb": false
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 2,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "jung_2025"
           }
-        },
-        "rule_config": {
-          "archetype": "B0_Legacy"
         }
       },
       {
         "ue_id": 1,
         "template_id": "a1_zapper",
+        "archetype": "A1_Zapper",
         "player_behavior": "preload",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 6,
+            "maxPreloadS": 16,
+            "preloadHorizonS": [
+              4,
+              4,
+              4,
+              2,
+              2
+            ],
+            "prefetchOrder": "breadth_first",
+            "gateActiveBufferS": 0,
+            "preemptActiveBufferS": 0,
+            "sequentialPacing": true,
+            "maxPrefetchInFlight": 2,
+            "prefetchScale": 0.8,
+            "coldStartMaxVmaf": 70,
+            "prefetchMaxVmaf": 75,
+            "throughput": {
+              "safetyFactor": 0.85,
+              "includeTtfb": true
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 3,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "jung_2025"
           }
-        },
-        "rule_config": {
-          "archetype": "A1_Zapper"
         }
       },
       {
         "ue_id": 2,
         "template_id": "a2_quality",
+        "archetype": "A2_Quality",
         "player_behavior": "preload",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 10,
+            "maxPreloadS": 2,
+            "preloadHorizonS": [
+              2
+            ],
+            "prefetchOrder": "depth_first",
+            "gateActiveBufferS": 6,
+            "preemptActiveBufferS": 2.5,
+            "sequentialPacing": true,
+            "throughputEstimate": "optimistic",
+            "bufferSafetyRange": [
+              0.8,
+              1.05
+            ],
+            "bufferSafetyWindowS": [
+              3,
+              6
+            ],
+            "prefetchScale": 0.85,
+            "coldStartMaxVmaf": 82,
+            "throughput": {
+              "includeTtfb": true
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 2,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "jung_2025"
           }
-        },
-        "rule_config": {
-          "archetype": "A2_Quality"
         }
       },
       {
         "ue_id": 3,
         "template_id": "a5_balanced",
+        "archetype": "A5_Balanced",
         "player_behavior": "preload",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 8,
+            "maxPreloadS": 14,
+            "preloadHorizonS": [
+              6,
+              4,
+              2,
+              2
+            ],
+            "prefetchOrder": "depth_first",
+            "gateActiveBufferS": 4,
+            "preemptActiveBufferS": 2,
+            "sequentialPacing": true,
+            "bufferSafetyRange": [
+              0.55,
+              0.9
+            ],
+            "bufferSafetyWindowS": [
+              2,
+              6
+            ],
+            "prefetchScale": 0.75,
+            "coldStartMaxVmaf": 65,
+            "throughput": {
+              "includeTtfb": true
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 2,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "jung_2025"
           }
-        },
-        "rule_config": {
-          "archetype": "A5_Balanced"
         }
       },
       {
         "ue_id": 4,
         "template_id": "b0_legacy_htw",
+        "archetype": "B0_Legacy",
         "player_behavior": "simple",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 4,
+            "maxPreloadS": 0,
+            "preloadHorizonS": [],
+            "gateActiveBufferS": 0,
+            "preemptActiveBufferS": 0,
+            "sequentialPacing": false,
+            "throughput": {
+              "safetyFactor": 0.9,
+              "includeTtfb": false
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 2,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "hunt_then_watch"
           }
-        },
-        "rule_config": {
-          "archetype": "B0_Legacy"
         }
       },
       {
         "ue_id": 5,
         "template_id": "a1_zapper_htw",
+        "archetype": "A1_Zapper",
         "player_behavior": "preload",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 6,
+            "maxPreloadS": 16,
+            "preloadHorizonS": [
+              4,
+              4,
+              4,
+              2,
+              2
+            ],
+            "prefetchOrder": "breadth_first",
+            "gateActiveBufferS": 0,
+            "preemptActiveBufferS": 0,
+            "sequentialPacing": true,
+            "maxPrefetchInFlight": 2,
+            "prefetchScale": 0.8,
+            "coldStartMaxVmaf": 70,
+            "prefetchMaxVmaf": 75,
+            "throughput": {
+              "safetyFactor": 0.85,
+              "includeTtfb": true
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 3,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "hunt_then_watch"
           }
-        },
-        "rule_config": {
-          "archetype": "A1_Zapper"
         }
       },
       {
         "ue_id": 6,
         "template_id": "a2_quality_htw",
+        "archetype": "A2_Quality",
         "player_behavior": "preload",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 10,
+            "maxPreloadS": 2,
+            "preloadHorizonS": [
+              2
+            ],
+            "prefetchOrder": "depth_first",
+            "gateActiveBufferS": 6,
+            "preemptActiveBufferS": 2.5,
+            "sequentialPacing": true,
+            "throughputEstimate": "optimistic",
+            "bufferSafetyRange": [
+              0.8,
+              1.05
+            ],
+            "bufferSafetyWindowS": [
+              3,
+              6
+            ],
+            "prefetchScale": 0.85,
+            "coldStartMaxVmaf": 82,
+            "throughput": {
+              "includeTtfb": true
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 2,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "hunt_then_watch"
           }
-        },
-        "rule_config": {
-          "archetype": "A2_Quality"
         }
       },
       {
         "ue_id": 7,
         "template_id": "a5_balanced_htw",
+        "archetype": "A5_Balanced",
         "player_behavior": "preload",
+        "abr": {
+          "name": "adaptive",
+          "config": {
+            "activeBufferTargetS": 8,
+            "maxPreloadS": 14,
+            "preloadHorizonS": [
+              6,
+              4,
+              2,
+              2
+            ],
+            "prefetchOrder": "depth_first",
+            "gateActiveBufferS": 4,
+            "preemptActiveBufferS": 2,
+            "sequentialPacing": true,
+            "bufferSafetyRange": [
+              0.55,
+              0.9
+            ],
+            "bufferSafetyWindowS": [
+              2,
+              6
+            ],
+            "prefetchScale": 0.75,
+            "coldStartMaxVmaf": 65,
+            "throughput": {
+              "includeTtfb": true
+            }
+          }
+        },
         "config": {
+          "scheduling": {
+            "maxConcurrentRequests": 2,
+            "swipeCancellation": true
+          },
           "userModel": {
             "type": "hunt_then_watch"
           }
-        },
-        "rule_config": {
-          "archetype": "A5_Balanced"
         }
       }
     ]
@@ -192,14 +406,30 @@
     1
   ],
   "behavior_mixes": {
-    "b0-jung": ["b0_legacy"],
-    "a1-jung": ["a1_zapper"],
-    "a2-jung": ["a2_quality"],
-    "a5-jung": ["a5_balanced"],
-    "b0-htw": ["b0_legacy_htw"],
-    "a1-htw": ["a1_zapper_htw"],
-    "a2-htw": ["a2_quality_htw"],
-    "a5-htw": ["a5_balanced_htw"]
+    "b0-jung": [
+      "b0_legacy"
+    ],
+    "a1-jung": [
+      "a1_zapper"
+    ],
+    "a2-jung": [
+      "a2_quality"
+    ],
+    "a5-jung": [
+      "a5_balanced"
+    ],
+    "b0-htw": [
+      "b0_legacy_htw"
+    ],
+    "a1-htw": [
+      "a1_zapper_htw"
+    ],
+    "a2-htw": [
+      "a2_quality_htw"
+    ],
+    "a5-htw": [
+      "a5_balanced_htw"
+    ]
   },
   "replications": 3
 }

@@ -1,17 +1,17 @@
 # Seconds-Normalized L0 Player Archetypes (`B0`, `A1`–`A5`)
 
-Example experiment and grid configurations exercising `SFVSecondsPolicyRule` (`SFV_ARCHETYPE_PRESETS`) and the `jung_2025` and `hunt_then_watch` swipe models on the 2 s AOM CTC per-title catalogues (`SVT-AV1` and `x265`, unrolled 3× via `"content_loops": 3` so rapid zapping sessions do not exhaust the 17-clip feed).
+Example experiment and grid configurations exercising `SFVAdaptivePrefetchRule` (`"abr": { "name": "adaptive" }`) and the `jung_2025` and `hunt_then_watch` swipe models on the 2 s AOM CTC per-title catalogues (`SVT-AV1` and `x265`, unrolled 3× via `"content_loops": 3` so rapid zapping sessions do not exhaust the 17-clip feed). Each session states its full scheduling and rate-modulation parameters explicitly in JSON alongside an `"archetype"` label recorded in `kpis.csv`.
 
 ## Archetypes
 
-| Archetype | Role | Active + Preload | Lookahead Staircase | Gate / Preempt | ABR Law & Ceilings |
+| Archetype | Role | Active + Preload | `preloadHorizonS` (`prefetchOrder`) | Gate / Preempt | Rate Modulation & VMAF Caps |
 |---|---|---|---|---|---|
-| `B0_Legacy` | Seconds-normalized no-prefetch baseline | `4 + 0 s` | None (`0`) | `0 / 0 s` (`C = 2`, unpaced) | `goodput_stock` (`0.90`) |
-| `A1_Zapper` | Aggressive feed zapper | `6 + 16 s` | `[4, 4, 4, 2, 2] s` (`BF`) | `0 / 0 s` (`C = 3`, `M_pre = 2`) | `goodput_ttfb` (`0.85`, `V_pre <= 75`) |
-| `A2_Quality` | Quality-first viewer | `10 + 2 s` | `[2] s` (`DF`) | `6.0 / 2.5 s` (`C = 2`) | `quality_greedy` (`V_cold <= 82`) |
-| `A3_FastStart` | Two-phase startup | `8 + 6 s` | `[2, 2, 2] s` (`DF`) | `2.0 / 1.5 s` (`C = 2`) | `hybrid_vmaf` (`seg 0` lowest rung) |
-| `A4_Eco` | Cellular data-saver | `6 + 2 s` | `[2] s` (`DF`) | `4.0 / 2.0 s` (`C = 1`) | `hybrid_vmaf` (`V_act <= 70`, `V_pre <= 58`) |
-| `A5_Balanced` | Calibrated staircase reference | `8 + 14 s` | `[6, 4, 2, 2] s` (`DF`) | `4.0 / 2.0 s` (`C = 2`) | `hybrid_vmaf` (`V_cold <= 65`) |
+| `B0_Legacy` | Seconds-normalized no-prefetch baseline | `4 + 0 s` | `[]` | `0 / 0 s` (`C = 2`, unpaced) | `conservative`, `safetyFactor = 0.90`, `includeTtfb = false` |
+| `A1_Zapper` | Aggressive feed zapper | `6 + 16 s` | `[4, 4, 4, 2, 2] s` (`breadth_first`) | `0 / 0 s` (`C = 3`, `M_pre = 2`) | `conservative`, `safetyFactor = 0.85`, `includeTtfb = true`, `V_pre <= 75` |
+| `A2_Quality` | Quality-first viewer | `10 + 2 s` | `[2] s` (`depth_first`) | `6.0 / 2.5 s` (`C = 2`) | `optimistic`, `bufferSafetyRange = [0.80, 1.05]`, `V_cold <= 82` |
+| `A3_FastStart` | Two-phase startup | `8 + 6 s` | `[2, 2, 2] s` (`depth_first`) | `2.0 / 1.5 s` (`C = 2`) | `conservative`, `bufferSafetyRange = [0.55, 0.90]`, `seg 0` lowest rung |
+| `A4_Eco` | Cellular data-saver | `6 + 2 s` | `[2] s` (`depth_first`) | `4.0 / 2.0 s` (`C = 1`) | `conservative`, `bufferSafetyRange = [0.55, 0.90]`, `V_act <= 70`, `V_pre <= 58` |
+| `A5_Balanced` | Calibrated staircase reference | `8 + 14 s` | `[6, 4, 2, 2] s` (`depth_first`) | `4.0 / 2.0 s` (`C = 2`) | `conservative`, `bufferSafetyRange = [0.55, 0.90]`, `V_cold <= 65` |
 
 ## Running single experiments and grids
 

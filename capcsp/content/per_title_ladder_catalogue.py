@@ -326,6 +326,13 @@ def generate_per_title_ladder_catalogues(specification_path: Path) -> dict[Path,
     }
 
 
+def _replace_video_id_segment(url: str, old_id: str, new_id: str) -> str:
+    prefix = f"/media/{old_id}/"
+    if prefix in url:
+        return url.replace(prefix, f"/media/{new_id}/", 1)
+    return url.replace(f"/{old_id}/", f"/{new_id}/", 1)
+
+
 def unroll_catalogue(dataset: dict[str, Any], loops: int = 1) -> dict[str, Any]:
     """Repeat `dataset["videos"]` `loops` times with distinct IDs/URLs on loops 2..N.
 
@@ -350,14 +357,14 @@ def unroll_catalogue(dataset: dict[str, Any], loops: int = 1) -> dict[str, Any]:
             slug = old_id.split("-", 1)[1] if "-" in old_id else old_id
             new_id = f"v{global_num:02d}-{slug}-l{loop_idx + 1}"
             cloned["videoId"] = new_id
-            cloned["manifestUrl"] = str(vid["manifestUrl"]).replace(old_id, new_id)
+            cloned["manifestUrl"] = _replace_video_id_segment(str(vid["manifestUrl"]), old_id, new_id)
             for media_reps in (cloned.get("representations") or {}).values():
                 for rep in media_reps:
                     if "initUrl" in rep:
-                        rep["initUrl"] = str(rep["initUrl"]).replace(old_id, new_id)
+                        rep["initUrl"] = _replace_video_id_segment(str(rep["initUrl"]), old_id, new_id)
                     for seg in rep.get("segments") or []:
                         if "url" in seg:
-                            seg["url"] = str(seg["url"]).replace(old_id, new_id)
+                            seg["url"] = _replace_video_id_segment(str(seg["url"]), old_id, new_id)
             extended_videos.append(cloned)
     out = copy.deepcopy(dataset)
     out["videos"] = extended_videos

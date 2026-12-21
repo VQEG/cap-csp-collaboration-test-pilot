@@ -54,6 +54,13 @@ def run_experiment_with_progress(config_path: Path, output_dir: Path, console: C
     return manifest
 
 
+def _behavior_label(row: dict[str, Any]) -> str:
+    archetype = row.get("archetype")
+    if archetype:
+        return f"{archetype} ({row['player_behavior']})"
+    return "B1 (simple)" if row["player_behavior"] == "simple" else "B2 (preload)"
+
+
 def kpi_table(rows: list[dict[str, Any]], title: str) -> Table:
     """The main KPIs per UE of one run."""
     table = Table(title=title, title_justify="left")
@@ -62,7 +69,7 @@ def kpi_table(rows: list[dict[str, Any]], title: str) -> Table:
     for row in rows:
         table.add_row(
             str(row["ue_id"]),
-            "B1 (simple)" if row["player_behavior"] == "simple" else "B2 (preload)",
+            _behavior_label(row),
             str(row["swipes"]),
             _number(row.get("initial_playback_delay_s")),
             _number(row.get("swipe_to_playback_delay_mean_s")),
@@ -75,16 +82,19 @@ def kpi_table(rows: list[dict[str, Any]], title: str) -> Table:
 
 def grid_summary_table(kpi_rows: list[dict[str, Any]]) -> Table:
     """Mean P.1203 O46 and data wastage per condition and behaviour, over all completed cells."""
-    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    groups: dict[tuple[str, str, bool], list[dict[str, Any]]] = defaultdict(list)
     for row in kpi_rows:
-        groups[(str(row["condition"]), str(row["player_behavior"]))].append(row)
+        label = _behavior_label(row)
+        groups[(str(row["condition"]), label, row.get("player_behavior") == "simple")].append(row)
     table = Table(title="Mean over UEs and replications", title_justify="left")
     for name in ("Condition", "Behaviour", "UEs", "P.1203 O46", "Stalls per UE", "Wastage"):
         table.add_column(name, justify="left" if name in ("Condition", "Behaviour") else "right")
-    for (condition, behavior), rows in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1] != "simple")):
+    for (condition, label, _is_simple), rows in sorted(
+        groups.items(), key=lambda item: (item[0][0], not item[0][2], item[0][1])
+    ):
         table.add_row(
             condition,
-            "B1 (simple)" if behavior == "simple" else "B2 (preload)",
+            label,
             str(len(rows)),
             _number(_mean(rows, "p1203_o46"), digits=2),
             _number(_mean(rows, "stall_count_total"), digits=2),

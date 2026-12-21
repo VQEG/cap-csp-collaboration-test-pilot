@@ -36,16 +36,48 @@
   "sessions": [
     {
       "ue_id": 0,
+      "archetype": "A5_Balanced",
       "player_behavior": "preload",
+      "abr": {
+        "name": "adaptive",
+        "config": {
+          "activeBufferTargetS": 8,
+          "maxPreloadS": 14,
+          "preloadHorizonS": [
+            6,
+            4,
+            2,
+            2
+          ],
+          "prefetchOrder": "depth_first",
+          "gateActiveBufferS": 4,
+          "preemptActiveBufferS": 2,
+          "sequentialPacing": true,
+          "bufferSafetyRange": [
+            0.55,
+            0.9
+          ],
+          "bufferSafetyWindowS": [
+            2,
+            6
+          ],
+          "prefetchScale": 0.75,
+          "coldStartMaxVmaf": 65,
+          "throughput": {
+            "includeTtfb": true
+          }
+        }
+      },
       "config": {
         "sessionId": "ue0",
         "seed": 1000,
+        "scheduling": {
+          "maxConcurrentRequests": 2,
+          "swipeCancellation": true
+        },
         "userModel": {
           "type": "hunt_then_watch"
         }
-      },
-      "rule_config": {
-        "archetype": "A5_Balanced"
       }
     }
   ]

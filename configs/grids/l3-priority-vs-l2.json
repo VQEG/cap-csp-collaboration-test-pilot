@@ -25,8 +25,9 @@
       "playbackTiming": {
         "mode": "causal-simple",
         "slotPreparationS": 0.01,
-        "appendDurationS": 0.005,
+        "appendProcessingS": 0.005,
         "startupDelayS": 0.005,
+        "recoveryDelayS": 0,
         "observationIntervalS": 0.05
       }
     },
@@ -78,12 +79,12 @@
     ],
     "csp_controller": "buffer_aware_priority",
     "csp_controller_settings": {
-      "control_interval_s": 1.0,
-      "low_buffer_threshold_s": 5.0,
+      "control_interval_s": 1,
+      "low_buffer_threshold_s": 5,
       "high_buffer_threshold_s": 7.5,
-      "needs_data_priority_factor": 8.0,
+      "needs_data_priority_factor": 8,
       "stationary_priority_factor": 0.75,
-      "min_hold_s": 2.0
+      "min_hold_s": 2
     }
   },
   "conditions": {
